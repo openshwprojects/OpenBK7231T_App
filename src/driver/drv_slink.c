@@ -4,6 +4,7 @@
 #include "../logging/logging.h"
 #include "../cmnds/cmd_public.h"
 #include "../hal/hal_pins.h"
+#include "../hal/hal_generic.h"
 #include "drv_local.h"
 
 #if ENABLE_DRIVER_SLINK
@@ -51,7 +52,7 @@ static void slink_line_check(void)
     
     do
     {
-        usleep(SLINK_LOOP_DELAY_US);
+        HAL_Delay_us(SLINK_LOOP_DELAY_US);
         total_us += SLINK_LOOP_DELAY_US;
         if (HAL_PIN_ReadDigitalInput(g_slink_pin_in) == 0)
         {
@@ -65,9 +66,9 @@ static void slink_line_check(void)
 static uint32_t slink_write_sync(void)
 {
     HAL_PIN_SetOutputValue(g_slink_pin_out, 1); // pull bus low
-    usleep(SLINK_MARK_SYNC_US);
+    HAL_Delay_us(SLINK_MARK_SYNC_US);
     HAL_PIN_SetOutputValue(g_slink_pin_out, 0); // release bus
-    usleep(SLINK_MARK_DELIMITER_US);
+    HAL_Delay_us(SLINK_MARK_DELIMITER_US);
     return SLINK_MARK_SYNC_US + SLINK_MARK_DELIMITER_US;
 }
 
@@ -78,9 +79,9 @@ static uint32_t slink_write_byte(uint8_t value)
     {
         uint32_t mark = (value & (1 << i)) ? SLINK_MARK_ONE_US : SLINK_MARK_ZERO_US; 
         HAL_PIN_SetOutputValue(g_slink_pin_out, 1);
-        usleep(mark);
+        HAL_Delay_us(mark);
         HAL_PIN_SetOutputValue(g_slink_pin_out, 0);
-        usleep(SLINK_MARK_DELIMITER_US);
+        HAL_Delay_us(SLINK_MARK_DELIMITER_US);
         elapsed += mark + SLINK_MARK_DELIMITER_US;
     }
 return elapsed;
@@ -105,7 +106,7 @@ void SLink_SendCommand(uint8_t deviceId, uint8_t commandId)
     // Post-frame padding (interruptible by other bus traffic)
     do
     {
-        usleep(SLINK_LOOP_DELAY_US);
+        HAL_Delay_us(SLINK_LOOP_DELAY_US);
         elapsed += SLINK_LOOP_DELAY_US;
 
         if (g_slink_pin_in >= 0 && HAL_PIN_ReadDigitalInput(g_slink_pin_in) == 0)
