@@ -37,6 +37,24 @@
 #define SLINK_LOOP_DELAY_US          25
 #define SLINK_LOOP_TIMEOUT_US        500000
 
+// Using hardware timer on ESP32 MCU
+#if PLATFORM_ESPIDF
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "esp_rom_sys.h"
+
+static portMUX_TYPE g_slink_mux = portMUX_INITIALIZER_UNLOCKED;
+#define SLINK_DELAY_US(us) esp_rom_delay_us(us)
+#define SLINK_CRIT_ENTER() portENTER_CRITICAL(&g_slink_mux)
+#define SLINK_CRIT_EXIT() portEXIT_CRITICAL(&g_slink_mux)
+
+#else
+#define SLINK_DELAY_US(us) HAL_Delay_us(us)
+#define SLINK_CRIT_ENTER()
+#define SLINK_CRIT_EXIT()
+#endif
+
+
 static int g_slink_pin_out = -1;
 static int g_slink_pin_in  = -1;
 
@@ -52,7 +70,7 @@ static void slink_line_check(void)
     
     do
     {
-        HAL_Delay_us(SLINK_LOOP_DELAY_US);
+        SLINK_DELAY_US(SLINK_LOOP_DELAY_US);
         total_us += SLINK_LOOP_DELAY_US;
         if (HAL_PIN_ReadDigitalInput(g_slink_pin_in) == 0)
         {
@@ -66,9 +84,9 @@ static void slink_line_check(void)
 static uint32_t slink_write_sync(void)
 {
     HAL_PIN_SetOutputValue(g_slink_pin_out, 1); // pull bus low
-    HAL_Delay_us(SLINK_MARK_SYNC_US);
+    SLINK_DELAY_US(SLINK_MARK_SYNC_US);
     HAL_PIN_SetOutputValue(g_slink_pin_out, 0); // release bus
-    HAL_Delay_us(SLINK_MARK_DELIMITER_US);
+    SLINK_DELAY_US(SLINK_MARK_DELIMITER_US);
     return SLINK_MARK_SYNC_US + SLINK_MARK_DELIMITER_US;
 }
 
@@ -79,9 +97,9 @@ static uint32_t slink_write_byte(uint8_t value)
     {
         uint32_t mark = (value & (1 << i)) ? SLINK_MARK_ONE_US : SLINK_MARK_ZERO_US; 
         HAL_PIN_SetOutputValue(g_slink_pin_out, 1);
-        HAL_Delay_us(mark);
+        SLINK_DELAY_US(mark);
         HAL_PIN_SetOutputValue(g_slink_pin_out, 0);
-        HAL_Delay_us(SLINK_MARK_DELIMITER_US);
+        SLINK_DELAY_US(SLINK_MARK_DELIMITER_US);
         elapsed += mark + SLINK_MARK_DELIMITER_US;
     }
 return elapsed;
@@ -95,18 +113,21 @@ void SLink_SendCommand(uint8_t deviceId, uint8_t commandId)
     }
 
     slink_line_check();
+  
     uint32_t elapsed = 0;
 
+    SLINK_CRIT_ENTER();
     // Protect ~25ms pulse train from Wi-Fi / FreeRTOS jitter
     elapsed += slink_write_sync();
-
     elapsed += slink_write_byte(deviceId);
     elapsed += slink_write_byte(commandId);
+    SLINK_CRIT_EXIT();
+
 
     // Post-frame padding (interruptible by other bus traffic)
     do
     {
-        HAL_Delay_us(SLINK_LOOP_DELAY_US);
+        SLINK_DELAY_US(SLINK_LOOP_DELAY_US);
         elapsed += SLINK_LOOP_DELAY_US;
 
         if (g_slink_pin_in >= 0 && HAL_PIN_ReadDigitalInput(g_slink_pin_in) == 0)
