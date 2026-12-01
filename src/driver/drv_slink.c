@@ -186,7 +186,7 @@ static commandResult_t CMD_SLink_Input(const void *context, const char *cmd, con
 {
     Tokenizer_TokenizeString(args, 0);
 
-    uint8_t input = (uint8_t)Tokenizer_GetArgInteger(1);
+    uint8_t input = (uint8_t)Tokenizer_GetArgInteger(0);
     SLink_SendCommand(SLINK_DEVICE_AMP, SLINK_CMD_AMP_SET_INPUT_CHAN, input);
     return CMD_RES_OK;
 }
@@ -201,10 +201,11 @@ static commandResult_t CMD_SLink_Send(const void *context, const char *cmd, cons
     {
         return CMD_RES_NOT_ENOUGH_ARGUMENTS;
     }
-
+    
     uint8_t dev = (uint8_t)Tokenizer_GetArgInteger(0);
     uint8_t c   = (uint8_t)Tokenizer_GetArgInteger(1);
-    SLink_SendCommand(dev, c, -1);
+    uint8_t param = (Tokenizer_GetArgsCount() >= 3) ? Tokenizer_GetArgInteger(2) : -1;
+    SLink_SendCommand(dev, c, param);
     return CMD_RES_OK;
 }
 
