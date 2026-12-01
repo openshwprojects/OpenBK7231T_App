@@ -15,7 +15,6 @@
 #define SLINK_DEVICE_TUNER           0xC1 // 193
 #define SLINK_DEVICE_AMP_NEW         0x70 // 112
 #define SLINK_DEVICE_SURROUND        0xC3 // 194
-#define SLINK_DEVICE_CDP_CX1L        0x90 // 200
 
 #define SLINK_CMD_AMP_VOLUME_UP      0x14 // 20
 #define SLINK_CMD_AMP_VOLUME_DOWN    0x15 // 21
@@ -32,7 +31,7 @@
 #define SLINK_MARK_ONE_US            1200
 #define SLINK_MARK_ZERO_US           600
 #define SLINK_MARK_DELIMITER_US      600
-#define SLINK_WORD_DELIMITER_US      30000
+#define SLINK_WORD_DELIMITER_US      45000
 #define SLINK_LINE_READY_US          3000
 #define SLINK_LOOP_DELAY_US          25
 #define SLINK_LOOP_TIMEOUT_US        500000
@@ -105,7 +104,7 @@ static uint32_t slink_write_byte(uint8_t value)
 return elapsed;
 }
 
-void SLink_SendCommand(uint8_t deviceId, uint8_t commandId)
+void SLink_SendCommand(uint8_t deviceId, uint8_t commandId, int param)
 {
     if (g_slink_pin_out < 0) {
         ADDLOG_ERROR(LOG_FEATURE_DRV, "SLink: TX pin not configured!");
@@ -121,6 +120,10 @@ void SLink_SendCommand(uint8_t deviceId, uint8_t commandId)
     elapsed += slink_write_sync();
     elapsed += slink_write_byte(deviceId);
     elapsed += slink_write_byte(commandId);
+    if (param >= 0)
+    {
+        elapsed += slink_write_byte((uint8_t)param);
+    }
     SLINK_CRIT_EXIT();
 
 
@@ -139,68 +142,58 @@ void SLink_SendCommand(uint8_t deviceId, uint8_t commandId)
     ADDLOG_INFO(LOG_FEATURE_DRV, "SLink: Sent 0x%02X 0x%02X", deviceId, commandId);
 }
 
-static commandResult_t CMD_SLink_VolUp(const void *context, const char *cmd, const char *args)
+static commandResult_t CMD_SLink_VolUp(const void *context, const char *cmd, const char *args, int cmdFlags)
 {
     Tokenizer_TokenizeString(args, 0);
+    int steps = (Tokenizer_GetArgCount() >= 1) ? Tokenizer_GetArgInteger(0) : 1
+    if (steps < 1) steps = 1;
+    if (steps > 20) steps = 20;
 
-    if (Tokenizer_GetArgsCount() > 1)
+    for (int i = 0; i < steps; i++)
     {
-        uint8_t step = (uint8_t)Tokenizer_GetArgInteger(1);
-        for (int i = 0; i < step; i++)
-        {
-            SLink_SendCommand(SLINK_DEVICE_AMP, SLINK_CMD_AMP_VOLUME_UP);
-        }
-    } else {
-        SLink_SendCommand(SLINK_DEVICE_AMP, SLINK_CMD_AMP_VOLUME_UP);
+        SLink_SendCommand(SLINK_DEVICE_AMP, SLINK_CMD_AMP_VOLUME_UP, -1);
     }
     return CMD_RES_OK;
 }
 
-static commandResult_t CMD_SLink_VolDown(const void *context, const char *cmd, const char *args)
+static commandResult_t CMD_SLink_VolDown(const void *context, const char *cmd, const char *args, int cmdFlags)
 {
     Tokenizer_TokenizeString(args, 0);
-    if (Tokenizer_GetArgsCount() > 1)
+    int steps = (Tokenizer_GetArgCount() >= 1) ? Tokenizer_GetArgInteger(0) : 1
+    if (steps < 1) steps = 1;
+    if (steps > 20) steps = 20;
+
+    for (int i = 0; i < steps; i++)
     {
-        uint8_t step = (uint8_t)Tokenizer_GetArgInteger(1);
-        for (int i = 0; i < step; i++)
-        {
-            SLink_SendCommand(SLINK_DEVICE_AMP, SLINK_CMD_AMP_VOLUME_DOWN);
-        }
-    } else {
-        SLink_SendCommand(SLINK_DEVICE_AMP, SLINK_CMD_AMP_VOLUME_DOWN);
+        SLink_SendCommand(SLINK_DEVICE_AMP, SLINK_CMD_AMP_VOLUME_DOWN, -1);
     }
     return CMD_RES_OK;
 }
 
-static commandResult_t CMD_SLink_PowerOn(const void *context, const char *cmd, const char *args)
+static commandResult_t CMD_SLink_PowerOn(const void *context, const char *cmd, const char *args, int cmdFlags)
 {
-    SLink_SendCommand(SLINK_DEVICE_AMP, SLINK_CMD_AMP_POWER_ON);
+    SLink_SendCommand(SLINK_DEVICE_AMP, SLINK_CMD_AMP_POWER_ON, -1);
     return CMD_RES_OK;
 }
 
-static commandResult_t CMD_SLink_PowerOff(const void *context, const char *cmd, const char *args)
+static commandResult_t CMD_SLink_PowerOff(const void *context, const char *cmd, const char *args, int cmdFlags)
 {
-    SLink_SendCommand(SLINK_DEVICE_AMP, SLINK_CMD_AMP_POWER_OFF);
+    SLink_SendCommand(SLINK_DEVICE_AMP, SLINK_CMD_AMP_POWER_OFF, -1);
     return CMD_RES_OK;
 }
 
-static commandResult_t CMD_SLink_Input(const void *context, const char *cmd, const char *args)
+static commandResult_t CMD_SLink_Input(const void *context, const char *cmd, const char *args, int cmdFlags)
 {
     Tokenizer_TokenizeString(args, 0);
-
-    if (Tokenizer_GetArgsCount() < 2)
-    {
-        return CMD_RES_NOT_ENOUGH_ARGUMENTS;
-    }
 
     uint8_t input = (uint8_t)Tokenizer_GetArgInteger(1);
-    SLink_SendCommand(SLINK_DEVICE_AMP, input);
+    SLink_SendCommand(SLINK_DEVICE_AMP, SLINK_CMD_AMP_SET_INPUT_CHAN, input);
     return CMD_RES_OK;
 }
 
 // Generic command: SLinkSend <devDecOrHex> <cmdDecOrHex>
 // (e.g. "SLinkSend 192 20")
-static commandResult_t CMD_SLink_Send(const void *context, const char *cmd, const char *args)
+static commandResult_t CMD_SLink_Send(const void *context, const char *cmd, const char *args, int cmdFlags)
 {
     Tokenizer_TokenizeString(args, 0);
 
@@ -211,7 +204,7 @@ static commandResult_t CMD_SLink_Send(const void *context, const char *cmd, cons
 
     uint8_t dev = (uint8_t)Tokenizer_GetArgInteger(0);
     uint8_t c   = (uint8_t)Tokenizer_GetArgInteger(1);
-    SLink_SendCommand(dev, c);
+    SLink_SendCommand(dev, c, -1);
     return CMD_RES_OK;
 }
 
