@@ -141,14 +141,37 @@ void SLink_SendCommand(uint8_t deviceId, uint8_t commandId)
 
 static commandResult_t CMD_SLink_VolUp(const void *context, const char *cmd, const char *args)
 {
+    Tokenizer_TokenizeString(args, 0);
+
+    if (Tokenizer_GetArgsCount() > 1)
+    {
+        uint8_t step = (uint8_t)Tokenizer_GetArgInteger(1);
+        for (int i = 0; i < step; i++)
+        {
+            SLink_SendCommand(SLINK_DEVICE_AMP, SLINK_CMD_AMP_VOLUME_UP);
+            return CMD_RES_OK;
+        }
+    } else {
     SLink_SendCommand(SLINK_DEVICE_AMP, SLINK_CMD_AMP_VOLUME_UP);
     return CMD_RES_OK;
+    }
 }
 
 static commandResult_t CMD_SLink_VolDown(const void *context, const char *cmd, const char *args)
 {
+    Tokenizer_TokenizeString(args, 0);
+    if (Tokenizer_GetArgsCount() > 1)
+    {
+        uint8_t step = (uint8_t)Tokenizer_GetArgInteger(1);
+        for (int i = 0; i < step; i++)
+        {
+            SLink_SendCommand(SLINK_DEVICE_AMP, SLINK_CMD_AMP_VOLUME_DOWN);
+            return CMD_RES_OK;
+        }
+    } else {
     SLink_SendCommand(SLINK_DEVICE_AMP, SLINK_CMD_AMP_VOLUME_DOWN);
     return CMD_RES_OK;
+    }
 }
 
 static commandResult_t CMD_SLink_PowerOn(const void *context, const char *cmd, const char *args)
@@ -160,6 +183,20 @@ static commandResult_t CMD_SLink_PowerOn(const void *context, const char *cmd, c
 static commandResult_t CMD_SLink_PowerOff(const void *context, const char *cmd, const char *args)
 {
     SLink_SendCommand(SLINK_DEVICE_AMP, SLINK_CMD_AMP_POWER_OFF);
+    return CMD_RES_OK;
+}
+
+static commandResult_t CMD_SLink_Input(const void *context, const char *cmd, const char *args)
+{
+    Tokenizer_TokenizeString(args, 0);
+
+    if (Tokenizer_GetArgsCount() < 2)
+    {
+        return CMD_RES_NOT_ENOUGH_ARGUMENTS;
+    }
+
+    uint8_t input = (uint8_t)Tokenizer_GetArgInteger(1);
+    SLink_SendCommand(SLINK_DEVICE_AMP, input);
     return CMD_RES_OK;
 }
 
@@ -202,7 +239,8 @@ void DRV_SLink_Init(void)
     CMD_RegisterCommand("SLinkPowerOn", CMD_SLink_PowerOn, NULL);
     CMD_RegisterCommand("SLinkPowerOff", CMD_SLink_PowerOff, NULL);
     CMD_RegisterCommand("SLinkSend", CMD_SLink_Send, NULL);
-
+    CMD_RegisterCommand("SLinkSelectInput", CMD_SLink_Input, NULL);
+    
     ADDLOG_INFO(LOG_FEATURE_DRV, "SLink: Initialized (TX=%d, RX=%d)", g_slink_pin_out, g_slink_pin_in);
 }
 
