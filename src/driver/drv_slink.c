@@ -145,7 +145,7 @@ void SLink_SendCommand(uint8_t deviceId, uint8_t commandId, int param)
 static commandResult_t CMD_SLink_VolUp(const void *context, const char *cmd, const char *args, int cmdFlags)
 {
     Tokenizer_TokenizeString(args, 0);
-    int steps = (Tokenizer_GetArgCount() >= 1) ? Tokenizer_GetArgInteger(0) : 1;
+    int steps = (Tokenizer_GetArgsCount() >= 1) ? Tokenizer_GetArgInteger(0) : 1;
     if (steps < 1) steps = 1;
     if (steps > 20) steps = 20;
 
@@ -159,7 +159,7 @@ static commandResult_t CMD_SLink_VolUp(const void *context, const char *cmd, con
 static commandResult_t CMD_SLink_VolDown(const void *context, const char *cmd, const char *args, int cmdFlags)
 {
     Tokenizer_TokenizeString(args, 0);
-    int steps = (Tokenizer_GetArgCount() >= 1) ? Tokenizer_GetArgInteger(0) : 1;
+    int steps = (Tokenizer_GetArgsCount() >= 1) ? Tokenizer_GetArgInteger(0) : 1;
     if (steps < 1) steps = 1;
     if (steps > 20) steps = 20;
 
