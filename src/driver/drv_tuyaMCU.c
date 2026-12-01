@@ -208,6 +208,14 @@ static bool g_sensorMode = 0;
 // Flag to prevent automatic sending during boot/initialization
 static bool g_tuyaMCU_allowAutomaticSending = true;
 
+// Last LED power state known to be in sync with the TuyaMCU (-1 = unknown).
+static int g_previousLEDPower = -1;
+// True while a state reported BY the TuyaMCU is applied to the LED driver.
+// The MCU already is in that state (and remembers it itself), so it must not
+// be echoed back - otherwise stale Beken values overwrite what the MCU
+// has stored, or what was changed e.g. via RF remote.
+static bool g_tuyaMCU_ledUpdateFromMCU = false;
+
 static bool heartbeat_valid = false;
 static int heartbeat_timer = 0;
 static int heartbeat_counter = 0;
@@ -1133,7 +1141,11 @@ void TuyaMCU_ApplyMapping(tuyaMCUMapping_t* mapping, int dpID, int value) {
 	// hardcoded values
 #if ENABLE_LED_BASIC
 	if (dpID == g_tuyaMCUled_id_power) {
+		g_tuyaMCU_ledUpdateFromMCU = true;
 		LED_SetEnableAll(value);
+		g_tuyaMCU_ledUpdateFromMCU = false;
+		// MCU is already in this state, no need to send it again
+		g_previousLEDPower = value;
 	}
 	if (dpID == g_tuyaMCUled_id_cw_temperature) {
 		float temperatureRange01 = 1.0f - ((value - 10) / 980.0f);
@@ -2633,7 +2645,6 @@ commandResult_t TuyaMCU_SetBaudRate(const void* context, const char* cmd, const 
 }
 
 static SemaphoreHandle_t g_mutex = 0;
-static int g_previousLEDPower = -1;
 
 void TuyaMCU_EnableAutomaticSending(bool enable) {
 	g_tuyaMCU_allowAutomaticSending = enable;
@@ -2645,6 +2656,11 @@ void TuyaMCU_BatteryPoweredMode(bool enable) {
 
 void TuyaMCU_OnRGBCWChange(const float *rgbcw, int bLightEnableAll, int iLightMode, float brightnessRange01, float temperatureRange01) {
 	if (g_tuyaMCUled_id_color == -1) {
+		return;
+	}
+
+	// Change originates from the TuyaMCU itself (status report), don't echo it back
+	if (g_tuyaMCU_ledUpdateFromMCU) {
 		return;
 	}
 	
