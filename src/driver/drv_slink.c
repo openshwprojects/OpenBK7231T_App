@@ -149,12 +149,11 @@ static commandResult_t CMD_SLink_VolUp(const void *context, const char *cmd, con
         for (int i = 0; i < step; i++)
         {
             SLink_SendCommand(SLINK_DEVICE_AMP, SLINK_CMD_AMP_VOLUME_UP);
-            return CMD_RES_OK;
         }
     } else {
-    SLink_SendCommand(SLINK_DEVICE_AMP, SLINK_CMD_AMP_VOLUME_UP);
-    return CMD_RES_OK;
+        SLink_SendCommand(SLINK_DEVICE_AMP, SLINK_CMD_AMP_VOLUME_UP);
     }
+    return CMD_RES_OK;
 }
 
 static commandResult_t CMD_SLink_VolDown(const void *context, const char *cmd, const char *args)
@@ -166,12 +165,11 @@ static commandResult_t CMD_SLink_VolDown(const void *context, const char *cmd, c
         for (int i = 0; i < step; i++)
         {
             SLink_SendCommand(SLINK_DEVICE_AMP, SLINK_CMD_AMP_VOLUME_DOWN);
-            return CMD_RES_OK;
         }
     } else {
-    SLink_SendCommand(SLINK_DEVICE_AMP, SLINK_CMD_AMP_VOLUME_DOWN);
-    return CMD_RES_OK;
+        SLink_SendCommand(SLINK_DEVICE_AMP, SLINK_CMD_AMP_VOLUME_DOWN);
     }
+    return CMD_RES_OK;
 }
 
 static commandResult_t CMD_SLink_PowerOn(const void *context, const char *cmd, const char *args)
