@@ -14,6 +14,8 @@
 #include "drv_public.h"
 #include "drv_mdns.h"
 #include "drv_ssdp.h"
+#include "drv_ftp.h"
+#include "drv_smb.h"
 #include "drv_test_drivers.h"
 #include "drv_tuyaMCU.h"
 #include "drv_girierMCU.h"
@@ -954,6 +956,38 @@ static driver_t g_drivers[] = {
 	false,                                   // loaded
 	},
 #endif
+#if ENABLE_DRIVER_FTP && ENABLE_LITTLEFS
+	//drvdetail:{"name":"FTP",
+	//drvdetail:"title":"FTP",
+	//drvdetail:"descr":"RFC 959 FTP Server providing transparent access to LittleFS and mounted VFS volumes (such as USB drives).",
+	//drvdetail:"requires":""}
+	{ "FTP",                                 // Driver Name
+	DRV_FTP_Init,                            // Init
+	DRV_FTP_RunEverySecond,                  // onEverySecond
+	DRV_FTP_AppendInformationToHTTPIndexPage,// appendInformationToHTTPIndexPage
+	DRV_FTP_RunQuickTick,                    // runQuickTick
+	DRV_FTP_Shutdown,                        // stopFunction
+	NULL,                                    // onChannelChanged
+	NULL,                                    // onHassDiscovery
+	false,                                   // loaded
+	},
+#endif
+#if ENABLE_DRIVER_SMB && ENABLE_LITTLEFS
+	//drvdetail:{"name":"SMB",
+	//drvdetail:"title":"SMB",
+	//drvdetail:"descr":"SMB2 network file share server (port 445) providing native Windows/Linux/macOS access to LittleFS and mounted VFS volumes.",
+	//drvdetail:"requires":""}
+	{ "SMB",                                 // Driver Name
+	DRV_SMB_Init,                            // Init
+	DRV_SMB_RunEverySecond,                  // onEverySecond
+	DRV_SMB_AppendInformationToHTTPIndexPage,// appendInformationToHTTPIndexPage
+	DRV_SMB_RunQuickTick,                    // runQuickTick
+	DRV_SMB_Shutdown,                        // stopFunction
+	NULL,                                    // onChannelChanged
+	NULL,                                    // onHassDiscovery
+	false,                                   // loaded
+	},
+#endif
 #if ENABLE_TASMOTADEVICEGROUPS
 	//drvdetail:{"name":"DGR",
 	//drvdetail:"title":"TODO",
@@ -1656,6 +1690,22 @@ static driver_t g_drivers[] = {
 	NULL,                                    // onHassDiscovery
 	false,                                   // loaded
 	}
+#endif
+#if ENABLE_DRIVER_IR_PROXY
+	//drvdetail:{"name":"MQTT IR Proxy",
+	//drvdetail:"title":"TODO",
+	//drvdetail:"descr":"MQTT IR Proxy for Home Assistant",
+	//drvdetail:"requires":""}
+	{ "IR_Proxy",          // Driver Name
+	IR_Proxy_Init,         // Init
+	NULL,                  // onEverySecond
+	NULL,                  // appendInformationToHTTPIndexPage
+	IR_Proxy_RunFrame,     // runQuickTick
+	IR_Proxy_Deinit,       // stopFunction
+	NULL,                  // onChannelChanged
+	IR_Proxy_HA_Discovery, // onHassDiscovery
+	false,                 // loaded
+	},
 #endif
 	//{ "", NULL, NULL, NULL, NULL, NULL, NULL, NULL, false },
 };

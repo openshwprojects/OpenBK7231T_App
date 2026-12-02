@@ -412,7 +412,7 @@ prebuild_OpenTXW81X: berry
 
 prebuild_OpenBL616: berry
 	git submodule update --init --recursive --depth=1 sdk/bouffalo_sdk
-	if [ ! -e platforms/BL616/gcc ]; then cd platforms/BL616 && git clone https://github.com/bouffalolab/toolchain_gcc_t-head_linux.git gcc --depth=1; fi 
+	if [ ! -e platforms/BL616/xuantie-gcc-riscv-v2.6.1-linux-x86_64 ]; then cd platforms/BL616 && wget https://github.com/bouffalolab/toolchain/releases/download/default/xuantie-gcc-riscv-v2.6.1-linux-x86_64.tar.xz && tar xJf xuantie-gcc-riscv-v2.6.1-linux-x86_64.tar.xz; fi 
 	@if [ -e platforms/BL616/pre_build.sh ]; then \
 		echo "prebuild found for OpenBL616"; \
 		sh platforms/BL616/pre_build.sh; \
@@ -421,7 +421,7 @@ prebuild_OpenBL616: berry
 
 prebuild_OpenBL602_ALT: berry
 	git submodule update --init --recursive --depth=1 sdk/bouffalo_sdk
-	if [ ! -e platforms/BL616/gcc ]; then cd platforms/BL616 && git clone https://github.com/bouffalolab/toolchain_gcc_t-head_linux.git gcc --depth=1; fi 
+	if [ ! -e platforms/BL616/xuantie-gcc-riscv-v2.6.1-linux-x86_64 ]; then cd platforms/BL616 && wget https://github.com/bouffalolab/toolchain/releases/download/default/xuantie-gcc-riscv-v2.6.1-linux-x86_64.tar.xz && tar xJf xuantie-gcc-riscv-v2.6.1-linux-x86_64.tar.xz; fi 
 	@if [ -e platforms/BL602_ALT/pre_build.sh ]; then \
 		echo "prebuild found for OpenBL602_ALT"; \
 		sh platforms/BL602_ALT/pre_build.sh; \
@@ -470,6 +470,14 @@ endif
 		echo "prebuild found for OpenBK7236"; \
 		sh platforms/BK7236/pre_build.sh; \
 	else echo "prebuild for OpenBK7236 not found ... "; \
+	fi
+
+prebuild_OpenMT7687: berry
+	git submodule update --init --recursive --depth=1 sdk/OpenMT7687
+	@if [ -e platforms/MT7687/pre_build.sh ]; then \
+		echo "prebuild found for OpenMT7687"; \
+		sh platforms/MT7687/pre_build.sh; \
+	else echo "prebuild for OpenMT7687 not found ... "; \
 	fi
 
 # Build main binaries
@@ -732,11 +740,30 @@ OpenRTL8720E: prebuild_OpenRTL8720E
 	cp sdk/ameba-rtos/amebalite_gcc_project/ota_all.bin output/$(APP_VERSION)/OpenRTL8720E_$(APP_VERSION)_ota.img
 
 .PHONY: OpenBK7238
-OpenBK7238: prebuild_OpenBK7238
+# The SDK's sys_config_bk7238.h hard-wires the 2 MB partition table. BK7238 boards
+# with 4 MB flash (e.g. Sonoff's S61 plugs) are built with FLASH_SIZE=4M, which
+# selects the SDK's 4 MB table: the OTA slot, config sector and RF-calibration
+# partition then sit where a 4 MB stock image (and its bootloader) keep them.
+# The edits are made on a copy of the header for the build and undone after.
+BK7238_SED =
+BK7238_SUFFIX =
 ifeq ($(OBK_VARIANT), 8)
+BK7238_SED += -e 's/\#if 0\/\/BTPROXY/\#if 1/'
+endif
+ifeq ($(FLASH_SIZE), 4M)
+BK7238_SED += -e 's/^\(\#define CFG_FLASH_SELECTION_TYPE[ \t]*\)FLASH_SELECTION_TYPE_2M/\1FLASH_SELECTION_TYPE_4M/'
+BK7238_SUFFIX = _4M
+endif
+# The app's objects (out/app) do not depend on the SDK's config header, so a
+# change of flash size since the last build throws them away (as does a tree
+# built before this stamp existed); the SDK's own objects already rebuild.
+# out/.obk_flash_size remembers the last size.
+OpenBK7238: prebuild_OpenBK7238
+	if [ ! -f sdk/beken_freertos_sdk/out/.obk_flash_size ] || [ "$$(cat sdk/beken_freertos_sdk/out/.obk_flash_size)" != "$(FLASH_SIZE)" ]; then rm -rf sdk/beken_freertos_sdk/out/app; fi
+ifneq ($(strip $(BK7238_SED)),)
 	cd sdk/beken_freertos_sdk && \
 	cp -f beken378/app/config/sys_config_bk7238.h beken378/app/config/sys_config_bk7238.h.bak && \
-	sed -i 's/#if 0\/\/BTPROXY/#if 1/' beken378/app/config/sys_config_bk7238.h && \
+	sed -i $(BK7238_SED) beken378/app/config/sys_config_bk7238.h && \
 	ARM_GCC_TOOLCHAIN=$(PWD)/sdk/beken_freertos_sdk/toolchain/arm-none-eabi/bin/ OBK_VARIANT=$(OBK_VARIANT) sh build.sh bk7238 $(APP_VERSION); \
 	rc=$$?; \
 	mv -f beken378/app/config/sys_config_bk7238.h.bak beken378/app/config/sys_config_bk7238.h; \
@@ -744,11 +771,12 @@ ifeq ($(OBK_VARIANT), 8)
 else
 	cd sdk/beken_freertos_sdk && ARM_GCC_TOOLCHAIN=$(PWD)/sdk/beken_freertos_sdk/toolchain/arm-none-eabi/bin/ OBK_VARIANT=$(OBK_VARIANT) sh build.sh bk7238 $(APP_VERSION)
 endif
+	mkdir -p sdk/beken_freertos_sdk/out && echo "$(FLASH_SIZE)" > sdk/beken_freertos_sdk/out/.obk_flash_size
 	mkdir -p output/$(APP_VERSION)
-	cp sdk/beken_freertos_sdk/out/bk7238.bin output/$(APP_VERSION)/OpenBK7238_${APP_VERSION}.bin
-	cp sdk/beken_freertos_sdk/out/bk7238_QIO.bin output/$(APP_VERSION)/OpenBK7238_QIO_${APP_VERSION}.bin
-	cp sdk/beken_freertos_sdk/out/app.rbl output/$(APP_VERSION)/OpenBK7238_${APP_VERSION}.rbl
-	cp sdk/beken_freertos_sdk/out/bk7238_UA.bin output/$(APP_VERSION)/OpenBK7238_UA_${APP_VERSION}.bin
+	cp sdk/beken_freertos_sdk/out/bk7238.bin output/$(APP_VERSION)/OpenBK7238$(BK7238_SUFFIX)_${APP_VERSION}.bin
+	cp sdk/beken_freertos_sdk/out/bk7238_QIO.bin output/$(APP_VERSION)/OpenBK7238$(BK7238_SUFFIX)_QIO_${APP_VERSION}.bin
+	cp sdk/beken_freertos_sdk/out/app.rbl output/$(APP_VERSION)/OpenBK7238$(BK7238_SUFFIX)_${APP_VERSION}.rbl
+	cp sdk/beken_freertos_sdk/out/bk7238_UA.bin output/$(APP_VERSION)/OpenBK7238$(BK7238_SUFFIX)_UA_${APP_VERSION}.bin
 
 .PHONY: OpenBK7231U
 OpenBK7231U: prebuild_OpenBK7231U
@@ -834,12 +862,12 @@ OpenECR6600: prebuild_OpenECR6600
 	cd sdk/OpenECR6600 && make BOARD_DIR=$(ECRDIR)/Boards/ecr6600/standalone APP_NAME=OpenBeken TOPDIR=$(ECRDIR) GCC_PATH=$(ECRDIR)/tool/nds32le-elf-mculib-v3s/bin/ APP_VERSION=$(APP_VERSION) OBK_VARIANT=$(OBK_VARIANT) REL_V=OpenECR6600_$(APP_VERSION) all
 	mkdir -p output/$(APP_VERSION)
 	cp $(ECRDIR)/build/OpenBeken/ECR6600F_standalone_OpenBeken_allinone.bin output/$(APP_VERSION)/OpenECR6600_$(APP_VERSION).bin
-	cp $(ECRDIR)/build/OpenBeken/ECR6600F_OpenBeken_Compress_ota_packeg.bin output/$(APP_VERSION)/OpenECR6600_$(APP_VERSION)_ota.img
+	cp $(ECRDIR)/build/OpenBeken/ECR6600F_OpenBeken_Compress_ota_packeg_OpenECR6600_$(APP_VERSION).bin output/$(APP_VERSION)/OpenECR6600_$(APP_VERSION)_ota.img
 	
 .PHONY: OpenTXW81X
 OpenTXW81X: prebuild_OpenTXW81X
-	cd sdk/OpenTXW81X/project && make APP_VERSION=$(APP_VERSION) OBK_VARIANT=$(OBK_VARIANT) -j $(shell nproc) && \
-	./BinScript.exe BinScript.BinScript > /dev/null && ./makecode.exe > /dev/null
+	$(MAKE) -C sdk/OpenTXW81X/project APP_VERSION=$(APP_VERSION) OBK_VARIANT=$(OBK_VARIANT) -j $(shell nproc)
+	sh platforms/TXW81X/package_native.sh
 	mkdir -p output/$(APP_VERSION)
 	cp sdk/OpenTXW81X/project/APP.bin output/$(APP_VERSION)/OpenTXW81X_$(APP_VERSION).bin
 	cp sdk/OpenTXW81X/project/APP_compress.bin output/$(APP_VERSION)/OpenTXW81X_$(APP_VERSION)_ota.img
@@ -858,14 +886,14 @@ OpenRDA5981: prebuild_OpenRDA5981
 
 .PHONY: OpenBL616
 OpenBL616: prebuild_OpenBL616
-	cd ./platforms/BL616 && PATH="$(PATH):$(PWD)/platforms/BL616/gcc/bin" $(MAKE) CHIP=bl616 BOARD=bl616dk APP_VERSION=$(APP_VERSION) OBK_VARIANT=$(OBK_VARIANT)
+	cd ./platforms/BL616 && PATH="$(PWD)/platforms/BL616/xuantie-gcc-riscv-v2.6.1-linux-x86_64/bin:$(PATH)" $(MAKE) CHIP=bl616 BOARD=bl616dk APP_VERSION=$(APP_VERSION) OBK_VARIANT=$(OBK_VARIANT)
 	mkdir -p output/$(APP_VERSION)
 	cp ./platforms/BL616/build/build_out/OpenBeken_bl616.bin output/$(APP_VERSION)/OpenBL616_${APP_VERSION}.bin
 	cp ./platforms/BL616/build/build_out/OpenBeken_bl616.xz.ota output/$(APP_VERSION)/OpenBL616_${APP_VERSION}_OTA.bin.xz.ota
 
 .PHONY: OpenBL602_ALT
 OpenBL602_ALT: prebuild_OpenBL602_ALT
-	cd ./platforms/BL602_ALT && PATH="$(PATH):$(PWD)/platforms/BL616/gcc/bin" $(MAKE) CHIP=bl602 BOARD=bl602dk APP_VERSION=$(APP_VERSION) OBK_VARIANT=$(OBK_VARIANT)
+	cd ./platforms/BL602_ALT && PATH="$(PWD)/platforms/BL616/xuantie-gcc-riscv-v2.6.1-linux-x86_64/bin:$(PATH)" $(MAKE) CHIP=bl602 BOARD=bl602dk APP_VERSION=$(APP_VERSION) OBK_VARIANT=$(OBK_VARIANT)
 	mkdir -p output/$(APP_VERSION)
 	dd conv=notrunc bs=1K skip=4 if=platforms/BL602_ALT/build/build_out/OpenBeken_bl602.bin of=output/$(APP_VERSION)/OpenBL602_ALT_${APP_VERSION}.bin
 	cp ./platforms/BL602_ALT/build/build_out/OpenBeken_bl602.xz.ota output/$(APP_VERSION)/OpenBL602_ALT_${APP_VERSION}_OTA.bin.xz.ota
@@ -891,6 +919,48 @@ OpenBK7236: prebuild_OpenBK7236
 	mkdir -p output/$(APP_VERSION)
 	cp sdk/OpenBK7239N/build/bk7236/BK7236/package/all-app.bin output/$(APP_VERSION)/OpenBK7236_QIO_$(APP_VERSION).bin
 	cp sdk/OpenBK7239N/build/bk7236/BK7236/package/app_pack.rbl output/$(APP_VERSION)/OpenBK7236_${APP_VERSION}.rbl
+
+.PHONY: OpenMT7687
+OpenMT7687: prebuild_OpenMT7687
+	cd ./sdk/OpenMT7687 && ./build.sh mt7687_hdk openbeken -o=APP_VERSION=$(APP_VERSION) -o=OBK_VARIANT=$(OBK_VARIANT)
+	mkdir -p output/$(APP_VERSION)
+	python3 ./platforms/MT7687/Create_AIO.py output/$(APP_VERSION)/OpenMT7687_$(APP_VERSION).bin 0x03 0x0 ./sdk/OpenMT7687/tools/mt7687_bootloader.bin 0x04 0x0 ./sdk/OpenMT7687/tools/mt7697_bootloader.bin 0x02 0x10000 ./sdk/OpenMT7687/out/mt7687_hdk/openbeken/WIFI_RAM_CODE_MT76X7_in_flash.bin 0x02 0x79000 ./sdk/OpenMT7687/out/mt7687_hdk/openbeken/openbeken.bin
+	python3 ./platforms/MT7687/Create_OTA.py -i sdk/OpenMT7687/out/mt7687_hdk/openbeken/openbeken.bin -o output/$(APP_VERSION)/OpenMT7687_$(APP_VERSION)_ota.img
+
+OPENRTL8196C_SDK ?= $(or $(firstword $(wildcard sdk/OpenRTL8196C ../OpenRTL8196C)),sdk/OpenRTL8196C)
+OPENRTL8196C_GIT ?= https://github.com/openshwprojects/OpenRTL8196C.git
+# Codescape MIPS bare-metal GCC, downloaded here unless MIPS_GCC_BIN is set or the SDK has its own toolchain/
+MIPS_MTI_VERSION = 2019.09-03
+MIPS_MTI_DIR = sdk/mips-mti-elf
+MIPS_MTI_BIN = $(CURDIR)/$(MIPS_MTI_DIR)/mips-mti-elf/$(MIPS_MTI_VERSION)/bin
+# newlib C headers (C++ ones skipped): mkinstall.py's stage-2 build compiles fatfs against <string.h>
+MIPS_MTI_INC = $(CURDIR)/$(MIPS_MTI_DIR)/mips-mti-elf/$(MIPS_MTI_VERSION)/mips-mti-elf/include
+MIPS_MTI_URL = https://codescape.mips.com/components/toolchain/$(MIPS_MTI_VERSION)/Codescape.GNU.Tools.Package.$(MIPS_MTI_VERSION).for.MIPS.MTI.Bare.Metal.CentOS-6.x86_64.tar.gz
+
+.PHONY: prebuild_OpenRTL8196C OpenRTL8196C
+prebuild_OpenRTL8196C: berry
+	if [ ! -e $(OPENRTL8196C_SDK)/tools/build_obk.py ]; then git clone --depth=1 $(OPENRTL8196C_GIT) $(OPENRTL8196C_SDK); fi
+	if [ -z "$$MIPS_GCC_BIN" ] && { [ ! -e $(MIPS_MTI_BIN)/mips-mti-elf-gcc ] || [ ! -e $(MIPS_MTI_INC)/string.h ]; } && \
+	   ! ls $(OPENRTL8196C_SDK)/toolchain/mips-mti-elf/*/bin/mips-mti-elf-gcc* >/dev/null 2>&1; then \
+		mkdir -p $(MIPS_MTI_DIR) && \
+		curl -sSfL $(MIPS_MTI_URL) | tar -xz -C $(MIPS_MTI_DIR) \
+			--exclude=mips-mti-elf/$(MIPS_MTI_VERSION)/mips-mti-elf/include/c++ \
+			mips-mti-elf/$(MIPS_MTI_VERSION)/bin mips-mti-elf/$(MIPS_MTI_VERSION)/libexec \
+			mips-mti-elf/$(MIPS_MTI_VERSION)/lib/gcc mips-mti-elf/$(MIPS_MTI_VERSION)/mips-mti-elf/bin \
+			mips-mti-elf/$(MIPS_MTI_VERSION)/mips-mti-elf/include; \
+	fi
+	@if [ -e platforms/RTL8196C/pre_build.sh ]; then \
+		echo "prebuild found for OpenRTL8196C"; \
+		sh platforms/RTL8196C/pre_build.sh; \
+	else echo "prebuild for OpenRTL8196C not found ... "; \
+	fi
+
+OpenRTL8196C: prebuild_OpenRTL8196C
+	MIPS_GCC_BIN="$${MIPS_GCC_BIN:-$(MIPS_MTI_BIN)}" python3 $(OPENRTL8196C_SDK)/tools/build_obk.py --obk "$(CURDIR)" --ver "$(APP_VERSION)"
+	mkdir -p output/$(APP_VERSION)
+	cp $(OPENRTL8196C_SDK)/build/obk/openbeken_rtl8196c.bin output/$(APP_VERSION)/OpenRTL8196C_$(APP_VERSION).bin
+	cp $(OPENRTL8196C_SDK)/build/obk/openbeken_rtl8196c.img output/$(APP_VERSION)/OpenRTL8196C_$(APP_VERSION)_ota.img
+	MIPS_GCC_BIN="$${MIPS_GCC_BIN:-$(MIPS_MTI_BIN)}" python3 $(OPENRTL8196C_SDK)/tools/mkinstall.py -o output/$(APP_VERSION)/OpenRTL8196C_QIO_$(APP_VERSION).bin
 
 # Add custom Makefile if required
 -include custom.mk
@@ -918,6 +988,7 @@ clean:
 	-test -d ./sdk/beken_freertos_sdk && $(MAKE) -C sdk/beken_freertos_sdk clean
 	-test -d ./sdk/OpenTXW81X && $(MAKE) -C sdk/OpenTXW81X/project clean
 	-test -d ./sdk/OpenRDA5981 && $(MAKE) -C sdk/OpenRDA5981 clean
+	-test -n "$(OPENRTL8196C_SDK)" && $(RM) -r $(OPENRTL8196C_SDK)/build/obk
 	-test -d ./sdk/OpenLN882H/build && cmake --build ./sdk/OpenLN882H/build --target clean
 	-test -d ./platforms/ESP-IDF/build-32 && cmake --build ./platforms/ESP-IDF/build-32 --target clean
 	-test -d ./platforms/ESP-IDF/build-c3 && cmake --build ./platforms/ESP-IDF/build-c3 --target clean
