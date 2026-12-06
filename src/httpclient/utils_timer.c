@@ -12,6 +12,8 @@
 
 #if PLATFORM_BEKEN || WINDOWS
 #include "hal_machw.h"
+#elif PLATFORM_BK7236
+#include <os/os.h>
 #elif PLATFORM_ARMINO
 extern int hal_machw_time();
 #elif PLATFORM_ECR6600
@@ -105,13 +107,21 @@ void utils_time_countdown_ms(iotx_time_t *timer, uint32_t millisecond)
 uint32_t utils_time_get_ms(void)
 {
 
+#if PLATFORM_BK7236
+    return rtos_get_time();
+#else
     return hal_machw_time()/1000;
+#endif
 }
 
 uint64_t utils_time_left(uint64_t t_end, uint64_t t_now)
 {
+#if PLATFORM_BK7236
+	return t_now < t_end ? t_end - t_now : 0;
+#else
 	int t = hal_machw_time();
 	return (t < (int)(t_end * 1000)) ? 1 : 0;
+#endif
 }
 
 
