@@ -117,7 +117,10 @@ uint32_t utils_time_get_ms(void)
 uint64_t utils_time_left(uint64_t t_end, uint64_t t_now)
 {
 #if PLATFORM_BK7236
-	return t_now < t_end ? t_end - t_now : 0;
+	// Deadlines and the RTOS clock wrap at 32 bits. HTTP timeouts are
+	// shorter than half that range, so signed subtraction preserves the wait.
+	int32_t remaining = (int32_t)((uint32_t)t_end - (uint32_t)t_now);
+	return remaining > 0 ? (uint32_t)remaining : 0;
 #else
 	int t = hal_machw_time();
 	return (t < (int)(t_end * 1000)) ? 1 : 0;
