@@ -15,10 +15,16 @@
 static unsigned char *sector = (void *)0;
 
 unsigned int HAL_Beken_OTAPartitionStart(void) {
+#if PLATFORM_BK7231N
+	// Both BK7231N builds must match the installed bootloader's OTA slot.
+	// The FreeRTOS SDK's 2 MB table lists 0x132000 even for BK7231N.
+	return 0x12A000;
+#else
 	bk_logic_partition_t *pt = bk_flash_get_info(BK_PARTITION_OTA);
 	if (pt == NULL || pt->partition_length == 0)
 		return 0x132000;    // the 2 MB layout, as before
 	return pt->partition_start_addr;
+#endif
 }
 
 unsigned int HAL_Beken_FlashLength(void) {
