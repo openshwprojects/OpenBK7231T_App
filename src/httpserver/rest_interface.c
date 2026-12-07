@@ -23,6 +23,10 @@
 extern uint8_t flash_size_8720;
 #undef DEFAULT_FLASH_LEN
 #define DEFAULT_FLASH_LEN (flash_size_8720 << 20)
+#elif PLATFORM_BEKEN
+// 1, 2 or 4 MB, whichever partition table the firmware was built with
+#undef DEFAULT_FLASH_LEN
+#define DEFAULT_FLASH_LEN (HAL_Beken_FlashLength())
 #endif
 
 #include "../new_cfg.h"
@@ -230,7 +234,7 @@ static int http_rest_post(http_request_t* request) {
 		r = http_rest_post_flash(request, 0, -1);
 #elif PLATFORM_GD32VW553
 		r = http_rest_post_flash(request, 0, -1);
-#elif PLATFORM_ARMINO
+#elif PLATFORM_ARMINO || PLATFORM_MT7687
 		extern uint32_t g_ota_start_addr;
 		extern uint32_t g_ota_end_addr;
 		r = http_rest_post_flash(request, g_ota_start_addr, g_ota_end_addr);
@@ -1398,7 +1402,7 @@ static int http_rest_post_flash_advanced(http_request_t* request) {
 	sres = sscanf(params, "%x", &startaddr);
 	if (sres == 1 && startaddr >= START_ADR_OF_BK_PARTITION_OTA) {
 		// allow up to end of flash
-		return http_rest_post_flash(request, startaddr, 0x200000);
+		return http_rest_post_flash(request, startaddr, DEFAULT_FLASH_LEN);
 	}
 	return http_rest_error(request, -1, "invalid url");
 }

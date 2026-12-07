@@ -60,6 +60,7 @@
 #define ENABLE_DRIVER_WEMO						1
 #define ENABLE_DRIVER_HUE						1
 #define ENABLE_DRIVER_TINYIR_NEC				1
+#define ENABLE_DRIVER_IR_PROXY					1
 
 #if PLATFORM_XR809
 #define ENABLE_DRIVER_BATTERY					1
@@ -106,6 +107,7 @@
 //#define ENABLE_DRIVER_PIXELANIM					1
 #undef ENABLE_HTTP_MAC
 //#define ENABLE_DRIVER_DCF77					1
+#define ENABLE_DRIVER_IR_PROXY					1
 
 #elif PLATFORM_W800
 
@@ -140,6 +142,7 @@
 #define ENABLE_DRIVER_TINYIR_NEC				1
 // allow testing, remove before merging
 //#define ENABLE_DRIVER_DCF77					1
+#define ENABLE_DRIVER_IR_PROXY					1
 
 #elif WINDOWS
 
@@ -274,6 +277,7 @@
 #define ENABLE_DRIVER_TINYIR_NEC				1
 // allow testing, remove before merging
 //#define ENABLE_DRIVER_DCF77					1
+#define ENABLE_DRIVER_IR_PROXY					1
 
 #elif PLATFORM_BEKEN
 
@@ -362,6 +366,7 @@
 //#define ENABLE_DRIVER_NEO6M					1
 //#define ENABLE_DRIVER_ARISTON					1
 //#define ENABLE_DRIVER_ROOMBA				    1
+#define ENABLE_DRIVER_IR_PROXY					1
 
 // ENABLE_I2C_ is a syntax for
 // our I2C system defines for drv_i2c_main.c
@@ -480,6 +485,7 @@
 #define ENABLE_DRIVER_TINYIR_NEC				1
 // allow testing, remove before merging
 //#define ENABLE_DRIVER_DCF77					1
+#define ENABLE_DRIVER_IR_PROXY					1
 
 #if (OBK_VARIANT == OBK_VARIANT_BTPROXY)
 #define ENABLE_BT_PROXY							1
@@ -520,6 +526,8 @@
 #define ENABLE_DRIVER_SM16703P					1
 #define ENABLE_DRIVER_PIXELANIM					1
 #define ENABLE_DRIVER_TINYIR_NEC				1
+#define ENABLE_DRIVER_IR_PROXY					1
+
 #if PLATFORM_ESPIDF && (OBK_VARIANT == OBK_VARIANT_XIAOMI_COMPACT4)
 #define ENABLE_DRIVER_XIAOMI_COMPACT4			1
 #endif
@@ -557,6 +565,7 @@
 #define ENABLE_PING_WATCHDOG					1
 //#define ENABLE_OBK_BERRY						1
 //#define ENABLE_DRIVER_DCF77					1
+#define ENABLE_DRIVER_IR_PROXY					1
 
 #elif PLATFORM_REALTEK
 
@@ -591,6 +600,7 @@
 #define ENABLE_DRIVER_SM16703P					1
 #define ENABLE_DRIVER_PIXELANIM					1
 #define ENABLE_DRIVER_TINYIR_NEC				1
+#define ENABLE_DRIVER_IR_PROXY					1
 
 //#define ENABLE_DRIVER_DCF77					1
 
@@ -617,12 +627,14 @@
 #undef ENABLE_DRIVER_IRREMOTEESP
 #define ENABLE_BT_PROXY							1
 #define ENABLE_DRIVER_ESPHOME_API				1
+// Active (connectable) BT proxy: GATT connect/discover/read/write/notify
+#define ENABLE_BT_PROXY_GATT					1
 #endif
 
 #elif PLATFORM_ECR6600
 
 #define ENABLE_HA_DISCOVERY						1
-// #define ENABLE_SEND_POSTANDGET				1
+#define ENABLE_SEND_POSTANDGET				1
 #define ENABLE_MQTT								1
 #define ENABLE_LITTLEFS							1
 #define NEW_TCP_SERVER							1
@@ -645,6 +657,8 @@
 #define ENABLE_DRIVER_BL0942					1
 #define ENABLE_DRIVER_BL0937					1
 #define ENABLE_OBK_BERRY						1
+#define ENABLE_DRIVER_MDNS						1
+#define ENABLE_DRIVER_IR_PROXY					1
 
 //#define ENABLE_DRIVER_DCF77					1
 
@@ -729,6 +743,7 @@
 #define ENABLE_ADVANCED_CHANNELTYPES_DISCOVERY	1
 #define ENABLE_DRIVER_IRREMOTEESP				1
 #define ENABLE_DRIVER_TINYIR_NEC				1
+#define ENABLE_DRIVER_IR_PROXY					1
 
 #elif PLATFORM_BL616
 
@@ -746,6 +761,7 @@
 #define ENABLE_DRIVER_TINYIR_NEC				1
 #define ENABLE_DRIVER_SM16703P					1
 #define ENABLE_DRIVER_PIXELANIM					1
+#define ENABLE_DRIVER_IR_PROXY					1
 
 #elif PLATFORM_GD32VW553
 
@@ -768,6 +784,7 @@
 #define ENABLE_DRIVER_TUYAMCU					1
 //#define ENABLE_BT_PROXY							1
 //#define ENABLE_DRIVER_ESPHOME_API				1
+#define ENABLE_DRIVER_IR_PROXY					1
 
 #elif PLATFORM_ARMINO
 
@@ -797,6 +814,7 @@
 #define ENABLE_DRIVER_BMPI2C					1
 #define ENABLE_DRIVER_DS1820					1
 #define ENABLE_DRIVER_DHT						1
+#define ENABLE_DRIVER_IR_PROXY					1
 
 #elif PLATFORM_RTL8196C
 
@@ -821,6 +839,32 @@
 #define ENABLE_DRIVER_HTTPBUTTONS				1
 #define ENABLE_CALENDAR_EVENTS					1
 #define ENABLE_SEND_POSTANDGET					1
+
+#elif PLATFORM_MT7687
+
+#define NEW_TCP_SERVER							1
+#define NO_CHIP_TEMPERATURE						1
+#define ENABLE_MQTT								1
+#define ENABLE_HA_DISCOVERY						1
+#define ENABLE_EXPAND_CONSTANT					1
+#define ENABLE_OBK_SCRIPTING					1
+#define ENABLE_ADVANCED_CHANNELTYPES_DISCOVERY	1
+#define ENABLE_NTP								1
+#define ENABLE_TASMOTA_JSON						1
+#define ENABLE_TASMOTADEVICEGROUPS				1
+#define ENABLE_DRIVER_SSDP						1
+//#define ENABLE_DRIVER_MDNS						1
+#define ENABLE_DRIVER_SSDP						1
+#define ENABLE_DRIVER_BMPI2C					1
+#define ENABLE_DRIVER_DS1820					1
+#define ENABLE_DRIVER_DHT						1
+#define ENABLE_DRIVER_BL0937					1
+#define ENABLE_DRIVER_AHT2X						1
+#define ENABLE_I2C								1
+#define ENABLE_LITTLEFS							1
+#define ENABLE_SEND_POSTANDGET					1
+#define ENABLE_DRIVER_LED						1
+#define ENABLE_DRIVER_WEMO						1
 
 #else
 
