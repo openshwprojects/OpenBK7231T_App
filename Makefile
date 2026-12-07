@@ -747,36 +747,66 @@ OpenRTL8720E: prebuild_OpenRTL8720E
 # The edits are made on a copy of the header for the build and undone after.
 BK7238_SED =
 BK7238_SUFFIX =
+BK7238_FLASH_SIZE = 2M
+BK7238_FLASH_BYTES = 0x200000
 ifeq ($(OBK_VARIANT), 8)
 BK7238_SED += -e 's/\#if 0\/\/BTPROXY/\#if 1/'
 endif
 ifeq ($(FLASH_SIZE), 4M)
 BK7238_SED += -e 's/^\(\#define CFG_FLASH_SELECTION_TYPE[ \t]*\)FLASH_SELECTION_TYPE_2M/\1FLASH_SELECTION_TYPE_4M/'
 BK7238_SUFFIX = _4M
+BK7238_FLASH_SIZE = 4M
+BK7238_FLASH_BYTES = 0x400000
 endif
-# The app's objects (out/app) do not depend on the SDK's config header, so a
-# change of flash size since the last build throws them away (as does a tree
-# built before this stamp existed); the SDK's own objects already rebuild.
-# out/.obk_flash_size remembers the last size.
+
+# The SDK shares out/app between layouts and targets, and those objects do not
+# all depend on the SDK config header. Reuse them only after a successful build
+# of the same size and variant with the same generated SDK config.
+# Run build.sh with errexit so a failed SDK make cannot reach the OTA packager.
+# Clear intermediate images too: the SDK packager wrapper trusts their presence.
 OpenBK7238: prebuild_OpenBK7238
-	if [ ! -f sdk/beken_freertos_sdk/out/.obk_flash_size ] || [ "$$(cat sdk/beken_freertos_sdk/out/.obk_flash_size)" != "$(FLASH_SIZE)" ]; then rm -rf sdk/beken_freertos_sdk/out/app; fi
-ifneq ($(strip $(BK7238_SED)),)
-	cd sdk/beken_freertos_sdk && \
-	cp -f beken378/app/config/sys_config_bk7238.h beken378/app/config/sys_config_bk7238.h.bak && \
-	sed -i $(BK7238_SED) beken378/app/config/sys_config_bk7238.h && \
-	ARM_GCC_TOOLCHAIN=$(PWD)/sdk/beken_freertos_sdk/toolchain/arm-none-eabi/bin/ OBK_VARIANT=$(OBK_VARIANT) sh build.sh bk7238 $(APP_VERSION); \
-	rc=$$?; \
-	mv -f beken378/app/config/sys_config_bk7238.h.bak beken378/app/config/sys_config_bk7238.h; \
-	exit $$rc
-else
-	cd sdk/beken_freertos_sdk && ARM_GCC_TOOLCHAIN=$(PWD)/sdk/beken_freertos_sdk/toolchain/arm-none-eabi/bin/ OBK_VARIANT=$(OBK_VARIANT) sh build.sh bk7238 $(APP_VERSION)
-endif
-	mkdir -p sdk/beken_freertos_sdk/out && echo "$(FLASH_SIZE)" > sdk/beken_freertos_sdk/out/.obk_flash_size
-	mkdir -p output/$(APP_VERSION)
-	cp sdk/beken_freertos_sdk/out/bk7238.bin output/$(APP_VERSION)/OpenBK7238$(BK7238_SUFFIX)_${APP_VERSION}.bin
-	cp sdk/beken_freertos_sdk/out/bk7238_QIO.bin output/$(APP_VERSION)/OpenBK7238$(BK7238_SUFFIX)_QIO_${APP_VERSION}.bin
-	cp sdk/beken_freertos_sdk/out/app.rbl output/$(APP_VERSION)/OpenBK7238$(BK7238_SUFFIX)_${APP_VERSION}.rbl
-	cp sdk/beken_freertos_sdk/out/bk7238_UA.bin output/$(APP_VERSION)/OpenBK7238$(BK7238_SUFFIX)_UA_${APP_VERSION}.bin
+	set -e; cd sdk/beken_freertos_sdk; \
+	stamp=out/.obk_flash_size; \
+	previous=$$(cat "$$stamp" 2>/dev/null || true); \
+	rm -f "$$stamp"; \
+	header=beken378/app/config/sys_config_bk7238.h; \
+	if [ "$(if $(strip $(BK7238_SED)),yes)" = yes ]; then \
+		backup=$$(mktemp "$$header.XXXXXX"); \
+		cp -p "$$header" "$$backup" || { rm -f "$$backup"; exit 1; }; \
+		trap 'mv -f "$$backup" "$$header" || exit 1' EXIT; \
+		trap 'exit 1' HUP INT TERM; \
+		sed -i $(BK7238_SED) "$$header"; \
+	fi; \
+	if [ "$$previous" != "$(BK7238_FLASH_SIZE):$(OBK_VARIANT)" ] || ! cmp -s "$$header" config/sys_config.h; then \
+		rm -rf out/app; \
+		rm -f libapp.a; \
+	fi; \
+	rm -f out/bsp.bin out/bk7231_bsp.bin out/bk7231_bsp_enc.bin out/app.rbl \
+		out/bk7238.bin out/bk7238_QIO.bin out/bk7238_UA.bin \
+		out/bk7238_$(BK7238_FLASH_SIZE).1220.bin out/bk7238_bsp_uart_$(BK7238_FLASH_SIZE).1220.bin \
+		tools/beken_packager/all_$(BK7238_FLASH_SIZE).1220.bin \
+		tools/beken_packager/bk7231_bsp_uart_$(BK7238_FLASH_SIZE).1220.bin; \
+	ARM_GCC_TOOLCHAIN="$(CURDIR)/sdk/beken_freertos_sdk/toolchain/arm-none-eabi/bin/" \
+		OBK_VARIANT=$(OBK_VARIANT) sh -e build.sh bk7238 "$(APP_VERSION)"; \
+	if ! grep -qx "CFG_FLASH_SELECTION_TYPE=$(BK7238_FLASH_BYTES)" .config; then \
+		echo "SDK config does not select the requested BK7238 flash size ($(BK7238_FLASH_SIZE))" >&2; exit 1; \
+	fi; \
+	for image in out/bk7238.bin out/bk7238_QIO.bin out/app.rbl out/bk7238_UA.bin; do \
+		if [ ! -s "$$image" ]; then echo "Missing BK7238 build output: $$image" >&2; exit 1; fi; \
+	done
+	set -e; \
+	release="output/$(APP_VERSION)"; \
+	mkdir -p "$$release"; \
+	stage=$$(mktemp -d "$$release/.bk7238.XXXXXX"); \
+	trap 'rm -rf "$$stage"' EXIT; \
+	trap 'exit 1' HUP INT TERM; \
+	sdk_out=sdk/beken_freertos_sdk/out; \
+	cp "$$sdk_out/bk7238.bin" "$$stage/OpenBK7238$(BK7238_SUFFIX)_$(APP_VERSION).bin"; \
+	cp "$$sdk_out/bk7238_QIO.bin" "$$stage/OpenBK7238$(BK7238_SUFFIX)_QIO_$(APP_VERSION).bin"; \
+	cp "$$sdk_out/app.rbl" "$$stage/OpenBK7238$(BK7238_SUFFIX)_$(APP_VERSION).rbl"; \
+	cp "$$sdk_out/bk7238_UA.bin" "$$stage/OpenBK7238$(BK7238_SUFFIX)_UA_$(APP_VERSION).bin"; \
+	mv -f "$$stage"/* "$$release/"; \
+	printf '%s\n' "$(BK7238_FLASH_SIZE):$(OBK_VARIANT)" > "$$sdk_out/.obk_flash_size"
 
 .PHONY: OpenBK7231U
 OpenBK7231U: prebuild_OpenBK7231U
