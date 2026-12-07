@@ -1125,6 +1125,69 @@ void Test_LEDDriver_RGB_ColorBlendLimit() {
 	SELFTEST_ASSERT_CHANNEL(2, 100);
 	SELFTEST_ASSERT_CHANNEL(3, 100);
 }
+void Test_LEDDriver_EmulatedCool() {
+	// reset whole device
+	SIM_ClearOBK(0);
+
+	// RGB + one warm white LED, cool white emulated with RGB (flag 24)
+	PIN_SetPinRoleForPinIndex(7, IOR_PWM);
+	PIN_SetPinChannelForPinIndex(7, 0);
+	PIN_SetPinRoleForPinIndex(8, IOR_PWM);
+	PIN_SetPinChannelForPinIndex(8, 1);
+	PIN_SetPinRoleForPinIndex(9, IOR_PWM);
+	PIN_SetPinChannelForPinIndex(9, 2);
+	PIN_SetPinRoleForPinIndex(24, IOR_PWM);
+	PIN_SetPinChannelForPinIndex(24, 4);
+	CFG_SetFlag(OBK_FLAG_LED_EMULATE_COOL_WITH_RGB, true);
+
+	CMD_ExecuteCommand("led_enableAll 1", 0);
+	CMD_ExecuteCommand("led_dimmer 100", 0);
+
+	// default: cool is equal RGB, warm is channel 4
+	CMD_ExecuteCommand("led_temperature 154", 0);
+	SELFTEST_ASSERT_FLOATCOMPAREEPSILON(CHANNEL_GetFloat(0), 100, 0.5f);
+	SELFTEST_ASSERT_FLOATCOMPAREEPSILON(CHANNEL_GetFloat(1), 100, 0.5f);
+	SELFTEST_ASSERT_FLOATCOMPAREEPSILON(CHANNEL_GetFloat(2), 100, 0.5f);
+	SELFTEST_ASSERT_FLOATCOMPAREEPSILON(CHANNEL_GetFloat(4), 0, 0.5f);
+	CMD_ExecuteCommand("led_temperature 500", 0);
+	SELFTEST_ASSERT_FLOATCOMPAREEPSILON(CHANNEL_GetFloat(0), 0, 0.5f);
+	SELFTEST_ASSERT_FLOATCOMPAREEPSILON(CHANNEL_GetFloat(1), 0, 0.5f);
+	SELFTEST_ASSERT_FLOATCOMPAREEPSILON(CHANNEL_GetFloat(2), 0, 0.5f);
+	SELFTEST_ASSERT_FLOATCOMPAREEPSILON(CHANNEL_GetFloat(4), 100, 0.5f);
+
+	// custom cool white: no red, half blue, plus half of the warm LED
+	CMD_ExecuteCommand("led_emulatedCool 0 1 0.5 0.5", 0);
+	CMD_ExecuteCommand("led_temperature 154", 0);
+	SELFTEST_ASSERT_FLOATCOMPAREEPSILON(CHANNEL_GetFloat(0), 0, 0.5f);
+	SELFTEST_ASSERT_FLOATCOMPAREEPSILON(CHANNEL_GetFloat(1), 100, 0.5f);
+	SELFTEST_ASSERT_FLOATCOMPAREEPSILON(CHANNEL_GetFloat(2), 50, 0.5f);
+	SELFTEST_ASSERT_FLOATCOMPAREEPSILON(CHANNEL_GetFloat(4), 50, 0.5f);
+	// warm end is unaffected
+	CMD_ExecuteCommand("led_temperature 500", 0);
+	SELFTEST_ASSERT_FLOATCOMPAREEPSILON(CHANNEL_GetFloat(1), 0, 0.5f);
+	SELFTEST_ASSERT_FLOATCOMPAREEPSILON(CHANNEL_GetFloat(2), 0, 0.5f);
+	SELFTEST_ASSERT_FLOATCOMPAREEPSILON(CHANNEL_GetFloat(4), 100, 0.5f);
+
+	// blend limit caps R+G+B+W, all outputs scale together
+	CMD_ExecuteCommand("led_colorBlendLimit 1", 0);
+	CMD_ExecuteCommand("led_temperature 154", 0);
+	SELFTEST_ASSERT_FLOATCOMPAREEPSILON(CHANNEL_GetFloat(0), 0, 0.5f);
+	SELFTEST_ASSERT_FLOATCOMPAREEPSILON(CHANNEL_GetFloat(1), 50, 0.5f);
+	SELFTEST_ASSERT_FLOATCOMPAREEPSILON(CHANNEL_GetFloat(2), 25, 0.5f);
+	SELFTEST_ASSERT_FLOATCOMPAREEPSILON(CHANNEL_GetFloat(4), 25, 0.5f);
+	// a single warm LED at full is within a limit of 1
+	CMD_ExecuteCommand("led_temperature 500", 0);
+	SELFTEST_ASSERT_FLOATCOMPAREEPSILON(CHANNEL_GetFloat(4), 100, 0.5f);
+
+	// back to defaults
+	CMD_ExecuteCommand("led_colorBlendLimit 0", 0);
+	CMD_ExecuteCommand("led_emulatedCool 1 1 1", 0);
+	CMD_ExecuteCommand("led_temperature 154", 0);
+	SELFTEST_ASSERT_FLOATCOMPAREEPSILON(CHANNEL_GetFloat(0), 100, 0.5f);
+	SELFTEST_ASSERT_FLOATCOMPAREEPSILON(CHANNEL_GetFloat(1), 100, 0.5f);
+	SELFTEST_ASSERT_FLOATCOMPAREEPSILON(CHANNEL_GetFloat(2), 100, 0.5f);
+	SELFTEST_ASSERT_FLOATCOMPAREEPSILON(CHANNEL_GetFloat(4), 0, 0.5f);
+}
 void Test_LEDDriver() {
 
 	Test_LEDDriver_SingleColor();
@@ -1137,6 +1200,7 @@ void Test_LEDDriver() {
 	Test_LEDDriver_RGB(0);
 	Test_LEDDriver_RGB(1);
 	Test_LEDDriver_RGB_ColorBlendLimit();
+	Test_LEDDriver_EmulatedCool();
 	Test_LEDDriver_RGBCW();
 	Test_LEDDriver_Palette();
 	Test_LEDDriver_BP5758_RGBCW();

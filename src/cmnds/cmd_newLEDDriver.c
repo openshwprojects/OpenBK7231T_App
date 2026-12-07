@@ -67,7 +67,11 @@ float g_cfg_colorScaleToChannel = 100.0f/255.0f;
 float g_brightness0to100 = 100.0f;
 float g_brightnessScale = 1.0f;
 // ceiling on R+G+B as a multiple of one channel at full, 0 = off
+// (with flag 24 in temperature mode: ceiling on R+G+B+W)
 float g_colorBlendLimit = 0.0f;
+// flag 24: how much of R, G, B and W one unit of emulated cool white lights
+// default 1,1,1,0 = equal RGB, no warm (the original behaviour)
+float g_emulatedCool[4] = { 1.0f, 1.0f, 1.0f, 0.0f };
 float rgb_used_corr[3];   // RGB correction currently used
 // for smart dimmer, etc
 int led_defaultDimmerDeltaForHold = 10;
@@ -239,17 +243,38 @@ float led_current_value_cold_or_warm = 0;
 
 
 void LED_CalculateEmulatedCool(float inCool, float *outRGB) {
-	outRGB[0] = inCool;
-	outRGB[1] = inCool;
-	outRGB[2] = inCool;
+	outRGB[0] = inCool * g_emulatedCool[0];
+	outRGB[1] = inCool * g_emulatedCool[1];
+	outRGB[2] = inCool * g_emulatedCool[2];
 }
 
-void LED_ApplyEmulatedCool(int firstChannelIndex, float chVal) {
+// Flag 24, temperature mode: drive R, G, B and the warm channel (index 4)
+// from the cool and warm values (0-100 channel units).
+// Cool white is spread over R, G, B (and optionally W) by led_emulatedCool;
+// led_colorBlendLimit, if set, caps the sum of all four outputs.
+void LED_ApplyEmulatedCoolAndWarm(int firstChannelIndex, float coolVal, float warmVal) {
 	float rgb[3];
-	LED_CalculateEmulatedCool(chVal, rgb);
-	CHANNEL_Set_FloatPWM(firstChannelIndex + 0, rgb[0], CHANNEL_SET_FLAG_SKIP_MQTT | CHANNEL_SET_FLAG_SILENT);
-	CHANNEL_Set_FloatPWM(firstChannelIndex + 1, rgb[1], CHANNEL_SET_FLAG_SKIP_MQTT | CHANNEL_SET_FLAG_SILENT);
-	CHANNEL_Set_FloatPWM(firstChannelIndex + 2, rgb[2], CHANNEL_SET_FLAG_SKIP_MQTT | CHANNEL_SET_FLAG_SILENT);
+	float w;
+	int i;
+
+	w = warmVal + coolVal * g_emulatedCool[3];
+	if (g_colorBlendLimit > 0) {
+		float cap = 100.0f * g_colorBlendLimit;
+		float sum = coolVal * (g_emulatedCool[0] + g_emulatedCool[1] + g_emulatedCool[2]) + w;
+		if (sum > cap) {
+			coolVal *= cap / sum;
+			w *= cap / sum;
+		}
+	}
+	LED_CalculateEmulatedCool(coolVal, rgb);
+	for (i = 0; i < 3; i++) {
+		if (rgb[i] > 100.0f)
+			rgb[i] = 100.0f;
+		CHANNEL_Set_FloatPWM(firstChannelIndex + i, rgb[i], CHANNEL_SET_FLAG_SKIP_MQTT | CHANNEL_SET_FLAG_SILENT);
+	}
+	if (w > 100.0f)
+		w = 100.0f;
+	CHANNEL_Set_FloatPWM(firstChannelIndex + 4, w, CHANNEL_SET_FLAG_SKIP_MQTT | CHANNEL_SET_FLAG_SILENT);
 }
 
 void LED_I2CDriver_WriteRGBCW(float* finalRGBCW) {
@@ -391,7 +416,10 @@ void LED_RunQuickColorLerp(int deltaMS) {
 				// emulated cool is -1 by default, so this block will only execute
 				// if the cool emulation was enabled
 				if (channelToUse == emulatedCool && g_lightMode == Light_Temperature) {
-					LED_ApplyEmulatedCool(firstChannelIndex, chVal);
+					LED_ApplyEmulatedCoolAndWarm(firstChannelIndex, chVal, led_rawLerpCurrent[4] * g_cfg_colorScaleToChannel);
+				}
+				else if (channelToUse == emulatedCool + 1 && g_lightMode == Light_Temperature) {
+					// warm channel was already set together with emulated cool
 				}
 				else {
 					if (CFG_HasFlag(OBK_FLAG_LED_ALTERNATE_CW_MODE)) {
@@ -678,7 +706,13 @@ void apply_smart_light() {
 					// emulated cool is -1 by default, so this block will only execute
 					// if the cool emulation was enabled
 					if (channelToUse == emulatedCool && g_lightMode == Light_Temperature) {
-						LED_ApplyEmulatedCool(firstChannelIndex, chVal);
+						float warmVal = gammaColors[4] * g_cfg_colorScaleToChannel;
+						if (warmVal > 100.0f)
+							warmVal = 100.0f;
+						LED_ApplyEmulatedCoolAndWarm(firstChannelIndex, chVal, warmVal);
+					}
+					else if (channelToUse == emulatedCool + 1 && g_lightMode == Light_Temperature) {
+						// warm channel was already set together with emulated cool
 					}
 					else {
 						if (CFG_HasFlag(OBK_FLAG_LED_ALTERNATE_CW_MODE)) {
@@ -1642,6 +1676,25 @@ static commandResult_t cmdColorBlendLimit(const void *context, const char *cmd, 
 	apply_smart_light();
 	return CMD_RES_OK;
 }
+static commandResult_t cmdEmulatedCool(const void *context, const char *cmd, const char *args, int cmdFlags) {
+	int i;
+
+	Tokenizer_TokenizeString(args, 0);
+	if (Tokenizer_CheckArgsCountAndPrintWarning(cmd, 3)) {
+		return CMD_RES_NOT_ENOUGH_ARGUMENTS;
+	}
+	for (i = 0; i < 4; i++) {
+		float v = (i < Tokenizer_GetArgsCount()) ? Tokenizer_GetArgFloat(i) : 0.0f;
+		if (v < 0.0f)
+			v = 0.0f;
+		if (v > 1.0f)
+			v = 1.0f;
+		g_emulatedCool[i] = v;
+	}
+
+	apply_smart_light();
+	return CMD_RES_OK;
+}
 static commandResult_t cmdSaveStateIfModifiedInterval(const void *context, const char *cmd, const char *args, int cmdFlags) {
 	// Use tokenizer, so we can use variables (eg. $CH11 as variable)
 	Tokenizer_TokenizeString(args, 0);
@@ -1782,6 +1835,8 @@ void NewLED_InitCommands(){
 
 	g_brightnessScale = 1.0f;
 	g_colorBlendLimit = 0.0f;
+	g_emulatedCool[0] = g_emulatedCool[1] = g_emulatedCool[2] = 1.0f;
+	g_emulatedCool[3] = 0.0f;
 
 	// set, but do not apply (force a refresh)
 	LED_SetTemperature(led_temperature_current,0);
@@ -1934,6 +1989,11 @@ void NewLED_InitCommands(){
 	//cmddetail:"fn":"cmdColorBlendLimit","file":"cmnds/cmd_newLEDDriver.c","requires":"",
 	//cmddetail:"examples":"led_colorBlendLimit 1"}
 	CMD_RegisterCommand("led_colorBlendLimit", cmdColorBlendLimit, NULL);
+	//cmddetail:{"name":"led_emulatedCool","args":"[Red][Green][Blue][OptionalWarm]",
+	//cmddetail:"descr":"For flag 24 (cool white emulated with RGB): sets how much of each RGB channel, and optionally of the warm channel, one unit of cool white lights, each 0-1. Default is 1 1 1 0 (equal RGB). Useful when the RGB white is tinted, for example 0 1 0.59 0.71 drops red. With flag 24 in temperature mode, led_colorBlendLimit caps the sum of R, G, B and warm.",
+	//cmddetail:"fn":"cmdEmulatedCool","file":"cmnds/cmd_newLEDDriver.c","requires":"",
+	//cmddetail:"examples":"led_emulatedCool 0 1 0.59 0.71"}
+	CMD_RegisterCommand("led_emulatedCool", cmdEmulatedCool, NULL);
 
 	
 	//cmddetail:{"name":"SPC","args":"[Index][RGB]",
