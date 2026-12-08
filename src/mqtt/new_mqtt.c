@@ -494,6 +494,7 @@ void MQTT_ClearCallbacks() {
 			callbacks[i] = 0;
 		}
 	}
+	numCallbacks = 0;
 }
 // this can REPLACE callbacks, since we MAY wish to change the root topic....
 // in which case we would re-resigster all callbacks?
@@ -657,110 +658,77 @@ const char* MQTT_RemoveClientFromTopic(const char* topic, const char *prefix) {
 	}
 	return p2;
 }
-bool stribegins(const char *str, const char *needle) {
-	int l = strlen(needle);
-	return !wal_strnicmp(str, needle, l);
+static int MQTT_ParseChannelTopic(const char *p, const char *suffix) {
+	int channel = 0;
+
+	if (p == NULL || *p < '0' || *p > '9') {
+		return -1;
+	}
+	do {
+		int digit = *p - '0';
+		if (digit >= CHANNEL_MAX || channel > (CHANNEL_MAX - 1 - digit) / 10) {
+			return -1;
+		}
+		channel = channel * 10 + digit;
+		p++;
+	} while (*p >= '0' && *p <= '9');
+
+	return strcmp(p, suffix) == 0 ? channel : -1;
 }
+
 // this accepts obkXXXXXX/<chan>/get to request channel publish
 int channelGet(obk_mqtt_request_t* request) {
-	//int len = request->receivedLen;
-	int channel = 0;
-	const char* p;
+	const char *p = MQTT_RemoveClientFromTopic(request->topic, 0);
+	int channel = MQTT_ParseChannelTopic(p, "/get");
 
-	addLogAdv(LOG_DEBUG, LOG_FEATURE_MQTT, "channelGet topic %i with arg %s", request->topic, request->received);
+	addLogAdv(LOG_DEBUG, LOG_FEATURE_MQTT, "channelGet topic %s with arg %s", request->topic, request->received);
 
-	p = MQTT_RemoveClientFromTopic(request->topic,0);
-
-	if (p == NULL) {
-		return 0;
-	}
-
-	// Ignore other callbacks sharing the device prefix, such as infrared/send.
-	const char* suffix = strchr(p, '/');
-	if (suffix == NULL || strcmp(suffix, "/get")) {
-		return 0;
-	}
-
-	// we only support here publishes with emtpy value, otherwise we would get into
-	// a loop where we receive a get, and then send get reply with val, and receive our own get
+	// A reply can come back on the same topic. Preserve callback pass-through.
 	if (request->receivedLen) {
+		return 0;
+	}
+	if (channel >= 0) {
+		MQTT_ChannelPublish(channel, 0);
 		return 1;
 	}
 
-	addLogAdv(LOG_INFO, LOG_FEATURE_MQTT, "channelGet part topic %s", p);
 #if ENABLE_LED_BASIC
-	if (stribegins(p, "led_enableAll")) {
-		LED_SendEnableAllState();
-		return 1;
-	}
-	if (stribegins(p, "led_dimmer")) {
-		LED_SendDimmerChange();
-		return 1;
-	}
-	if (stribegins(p, "led_temperature")) {
-		sendTemperatureChange();
-		return 1;
-	}
-	if (stribegins(p, "led_finalcolor_rgb")) {
-		sendFinalColor();
-		return 1;
-	}
-	if (stribegins(p, "led_basecolor_rgb")) {
-		sendColorChange();
-		return 1;
+	static const struct {
+		const char *name;
+		OBK_Publish_Result (*publish)(void);
+	} ledGetters[] = {
+		{"led_enableAll", LED_SendEnableAllState},
+		{"led_dimmer", LED_SendDimmerChange},
+		{"led_temperature", sendTemperatureChange},
+		{"led_finalcolor_rgb", sendFinalColor},
+		{"led_basecolor_rgb", sendColorChange},
+	};
+
+	const char *suffix = p ? strchr(p, '/') : NULL;
+	if (suffix != NULL && strcmp(suffix, "/get") == 0) {
+		size_t len = suffix - p;
+		for (size_t i = 0; i < sizeof(ledGetters) / sizeof(ledGetters[0]); i++) {
+			if (len == strlen(ledGetters[i].name) && !wal_strnicmp(p, ledGetters[i].name, len)) {
+				ledGetters[i].publish();
+				return 1;
+			}
+		}
 	}
 #endif
 
-	// atoi won't parse any non-decimal chars, so it should skip over the rest of the topic.
-	channel = atoi(p);
-
-	//addLogAdv(LOG_INFO, LOG_FEATURE_MQTT, "channelGet channel %i", channel);
-
-	// if channel out of range, stop here.
-	if ((channel < 0) || (channel > 32)) {
-		return 0;
-	}
-
-	MQTT_ChannelPublish(channel, 0);
-
-	// return 1 to stop processing callbacks here.
-	// return 0 to allow later callbacks to process this topic.
-	return 1;
+	return 0;
 }
+
 // this accepts obkXXXXXX/<chan>/set to receive data to set channels
 int channelSet(obk_mqtt_request_t* request) {
-	//int len = request->receivedLen;
-	int channel = 0;
+	int channel;
 	int iValue = 0;
-	const char* p;
 	const char *argument;
 
-	addLogAdv(LOG_DEBUG, LOG_FEATURE_MQTT, "channelSet topic %i with arg %s", request->topic, request->received);
+	addLogAdv(LOG_DEBUG, LOG_FEATURE_MQTT, "channelSet topic %s with arg %s", request->topic, request->received);
 
-	p = MQTT_RemoveClientFromTopic(request->topic,0);
-
-	if (p == NULL) {
-		return 0;
-	}
-
-	//addLogAdv(LOG_INFO, LOG_FEATURE_MQTT, "channelSet part topic %s", p);
-
-	// atoi won't parse any non-decimal chars, so it should skip over the rest of the topic.
-	channel = atoi(p);
-
-	//addLogAdv(LOG_INFO, LOG_FEATURE_MQTT, "channelSet channel %i", channel);
-
-	// if channel out of range, stop here.
-	if ((channel < 0) || (channel > CHANNEL_MAX)) {
-		return 0;
-	}
-
-	// make sure the topic ends with '/set'.
-	p = strchr(p, '/');
-
-	// if not /set, then stop here
-	if (strcmp(p, "/set")) {
-		//addLogAdv(LOG_INFO, LOG_FEATURE_MQTT, "channelSet NOT 'set'");
+	channel = MQTT_ParseChannelTopic(MQTT_RemoveClientFromTopic(request->topic, 0), "/set");
+	if (channel < 0) {
 		return 0;
 	}
 
@@ -1153,6 +1121,9 @@ int MQTT_process_received(){
 			g_mqtt_request_cb.receivedLen = datalen;
 			for (int i = 0; i < numCallbacks; i++)
 			{
+				if (callbacks[i] == NULL) {
+					continue;
+				}
 				char* cbtopic = callbacks[i]->topic;
 				if (!strncmp(topic, cbtopic, strlen(cbtopic)))
 				{
@@ -1185,6 +1156,9 @@ static void mqtt_incoming_publish_cb(void* arg, const char* topic, u32_t tot_len
 	g_mqtt_request.topic[0] = '\0';
 	for (i = 0; i < numCallbacks; i++)
 	{
+		if (callbacks[i] == NULL) {
+			continue;
+		}
 		char* cbtopic = callbacks[i]->topic;
 		if (!strncmp(topic, cbtopic, strlen(cbtopic)))
 		{

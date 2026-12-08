@@ -105,6 +105,7 @@ void Test_NTP();
 void Test_TIME_DST();
 void Test_TIME_SunsetSunrise();
 void Test_MQTT();
+void Test_MQTT_CallbackLifecycle();
 void Test_Tasmota();
 void Test_Backlog();
 void Test_EnergyMeter();
