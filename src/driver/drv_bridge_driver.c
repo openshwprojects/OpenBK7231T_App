@@ -24,6 +24,12 @@ typedef struct BRIDGE_CONTROL {
 static BRIDGE_CONTROL *br_ctrl = NULL;
 static int ch_count = 0;
 static int bridge_pulse_len = 50;
+#ifdef WINDOWS
+static bool fail_next_allocation;
+void Bridge_driver_TestFailNextAllocation(void) {
+    fail_next_allocation = true;
+}
+#endif
 
 /**************************************************************************************/
 commandResult_t Bridge_Pulse_length(const void *context, const char *cmd, const char *args, int cmdFlags)
@@ -75,7 +81,12 @@ void Bridge_driver_Init()
 
     if (ch_count > 0)
     {
+#ifdef WINDOWS
+        br_ctrl = fail_next_allocation ? NULL : (BRIDGE_CONTROL *)os_malloc(sizeof(BRIDGE_CONTROL) * ch_count);
+        fail_next_allocation = false;
+#else
         br_ctrl = (BRIDGE_CONTROL *)os_malloc(sizeof(BRIDGE_CONTROL) * ch_count);
+#endif
         if (br_ctrl == NULL)
         {
             addLogAdv(LOG_ERROR, LOG_FEATURE_DRV, "Bridge Driver allocation failed");
@@ -192,6 +203,7 @@ void Bridge_driver_QuickFrame()
     {
         for (ch=0;ch<ch_count;ch++)
         {
+            br_ctrl[ch].new_state = CHANNEL_Get(br_ctrl[ch].channel) > 0;
             if (br_ctrl[ch].pulseCnt>0)
             {
                 /* Pulse timer */
@@ -241,24 +253,6 @@ void Bridge_driver_QuickFrame()
                 HAL_PIN_SetOutputValue(br_ctrl[ch].GPIO_HLW_REV, 1);
                 br_ctrl[ch].current_state = br_ctrl[ch].new_state;
 				CHANNEL_Set(br_ctrl[ch].channel, br_ctrl[ch].new_state, 0);
-            }
-        }
-    }
-}
-
-/***************************************************************************************/
-void Bridge_driver_OnChannelChanged(int ch, int value)
-{
-    int i;
-
-    if (br_ctrl != NULL)
-    {
-        for (i=0;i<ch_count;i++)
-        {
-            if (br_ctrl[i].channel == ch)
-            {
-                addLogAdv(LOG_DEBUG, LOG_FEATURE_DRV, "Bridge Driver OnChannelChanged: CH:%i VAL:%i", ch, value);
-                br_ctrl[i].new_state = value;
             }
         }
     }

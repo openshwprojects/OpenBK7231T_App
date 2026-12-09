@@ -352,7 +352,9 @@ void LED_I2CDriver_WriteRGBCW(float *finalRGBCW);
 void Bridge_driver_Init();
 void Bridge_driver_DeInit();
 void Bridge_driver_QuickFrame();
-void Bridge_driver_OnChannelChanged(int ch, int value);
+#ifdef WINDOWS
+void Bridge_driver_TestFailNextAllocation(void);
+#endif
 /*************************************************************/
 
 /* Roomba driver *********************************************/

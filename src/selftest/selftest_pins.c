@@ -3,6 +3,7 @@
 #include "selftest_local.h"
 #include "../driver/drv_local.h"
 #include "../driver/drv_public.h"
+#include "../hal/hal_flashVars.h"
 
 void Test_Pins() {
 	// reset whole device
@@ -101,6 +102,17 @@ void Test_Bridge() {
     DRV_StopDriver("Bridge");
     SELFTEST_ASSERT_PIN_BOOLEAN(11, 0);
 
+    HAL_FlashVars_TestSetChannelValue(0, 1);
+    CFG_ApplyChannelStartValues();
+    SELFTEST_ASSERT_CHANNEL(0, 1);
+    DRV_StartDriver("Bridge");
+    Bridge_driver_QuickFrame();
+    SELFTEST_ASSERT_PIN_BOOLEAN(10, 1);
+    SELFTEST_ASSERT_PIN_BOOLEAN(11, 0);
+    DRV_StopDriver("Bridge");
+    SELFTEST_ASSERT_PIN_BOOLEAN(10, 0);
+    HAL_FlashVars_TestSetChannelValue(-1, 0);
+
     SIM_ClearOBK(0);
     PIN_SetPinChannelForPinIndex(5, 0);
     PIN_SetPinChannelForPinIndex(22, 0);
@@ -159,6 +171,12 @@ void Test_Bridge() {
     PIN_SetPinChannelForPinIndex(11, 0);
     PIN_SetPinRoleForPinIndex(10, IOR_BridgeForward);
     PIN_SetPinRoleForPinIndex(11, IOR_BridgeReverse);
+    Bridge_driver_TestFailNextAllocation();
+    DRV_StartDriver("Bridge");
+    Bridge_driver_QuickFrame();
+    SELFTEST_ASSERT_PIN_BOOLEAN(10, 0);
+    SELFTEST_ASSERT_PIN_BOOLEAN(11, 0);
+    DRV_StopDriver("Bridge");
     g_cfg.pins.channels[10] = CHANNEL_MAX;
     DRV_StartDriver("Bridge");
     Bridge_driver_QuickFrame();
