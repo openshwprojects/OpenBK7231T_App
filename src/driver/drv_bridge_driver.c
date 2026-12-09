@@ -15,7 +15,6 @@ typedef struct BRIDGE_CONTROL {
     int channel;                      // assigned channel (General Config)
     bool current_state;               // Current state
     bool new_state;                   // New state
-    bool initial_state_pending;       // Initial physical state still needs to be applied
     int pulseCnt;                     // Pulse Counter
     int pulseLen;                     // Pulse length
 } BRIDGE_CONTROL;
@@ -66,6 +65,8 @@ void Bridge_driver_Init()
 {
     int i;
     int ch = 0;
+    int reverse = 0;
+    int reverseCount;
 
     addLogAdv(LOG_INFO, LOG_FEATURE_DRV, "Bridge Driver Init.");	
    
@@ -73,10 +74,12 @@ void Bridge_driver_Init()
         Bridge_driver_DeInit();
 
     ch_count = PIN_CountPinsWithRole(IOR_BridgeForward);
-    if (ch_count != PIN_CountPinsWithRole(IOR_BridgeReverse))
+    reverseCount = PIN_CountPinsWithRole(IOR_BridgeReverse);
+    if (ch_count != reverseCount)
     {
         addLogAdv(LOG_WARN, LOG_FEATURE_DRV, "Bridge Driver Pins mismatched");
-        ch_count = 0;
+        if (ch_count > reverseCount)
+            ch_count = 0;
     }
 
     if (ch_count > 0)
@@ -98,45 +101,28 @@ void Bridge_driver_Init()
             ch = 0;
             for (i = 0; i < PLATFORM_GPIO_MAX && valid; i++)
             {
-                int j;
                 int channel;
-                int reverse = -1;
                 if (PIN_GetPinRoleForPinIndex(i) != IOR_BridgeForward)
                     continue;
 
                 channel = PIN_GetPinChannelForPinIndex(i);
-                if (channel < 0 || channel >= CHANNEL_MAX)
+                if (ch == ch_count || channel < 0 || channel >= CHANNEL_MAX)
                 {
                     valid = 0;
                     break;
                 }
-                for (j = 0; j < ch; j++)
-                {
-                    if (br_ctrl[j].channel == channel)
-                    {
-                        valid = 0;
-                        break;
-                    }
-                }
-                if (!valid)
-                    break;
-                for (j = 0; j < PLATFORM_GPIO_MAX; j++)
-                {
-                    if (PIN_GetPinRoleForPinIndex(j) == IOR_BridgeReverse &&
-                        PIN_GetPinChannelForPinIndex(j) == channel)
-                    {
-                        if (reverse != -1)
-                        {
-                            valid = 0;
-                            break;
-                        }
-                        reverse = j;
-                    }
-                }
-                if (!valid || reverse == -1)
+                // Keep the released driver's pairing by GPIO order.
+                while (reverse < PLATFORM_GPIO_MAX && PIN_GetPinRoleForPinIndex(reverse) != IOR_BridgeReverse)
+                    reverse++;
+                if (reverse == PLATFORM_GPIO_MAX)
                 {
                     valid = 0;
                     break;
+                }
+
+                if (PIN_GetPinChannelForPinIndex(reverse) != channel)
+                {
+                    addLogAdv(LOG_WARN, LOG_FEATURE_DRV, "Bridge P%i/P%i: FWD and REV have different channels", i, reverse);
                 }
 
                 br_ctrl[ch].GPIO_HLW_FWD = i;
@@ -144,14 +130,14 @@ void Bridge_driver_Init()
                 br_ctrl[ch].channel = channel;
                 br_ctrl[ch].current_state = 0;
                 br_ctrl[ch].new_state = CHANNEL_Get(channel);
-                br_ctrl[ch].initial_state_pending = true;
                 br_ctrl[ch].pulseCnt = 0;
                 br_ctrl[ch].pulseLen = bridge_pulse_len;
+                reverse++;
                 ch++;
             }
             if (!valid || ch != ch_count)
             {
-                addLogAdv(LOG_WARN, LOG_FEATURE_DRV, "Bridge Driver requires one FWD and one REV pin per channel");
+                addLogAdv(LOG_WARN, LOG_FEATURE_DRV, "Bridge Driver invalid pin map");
                 os_free(br_ctrl);
                 br_ctrl = NULL;
                 ch_count = 0;
@@ -203,7 +189,7 @@ void Bridge_driver_QuickFrame()
     {
         for (ch=0;ch<ch_count;ch++)
         {
-            br_ctrl[ch].new_state = CHANNEL_Get(br_ctrl[ch].channel) > 0;
+            br_ctrl[ch].new_state = CHANNEL_Get(br_ctrl[ch].channel);
             if (br_ctrl[ch].pulseCnt>0)
             {
                 /* Pulse timer */
@@ -215,24 +201,6 @@ void Bridge_driver_QuickFrame()
                     HAL_PIN_SetOutputValue(br_ctrl[ch].GPIO_HLW_REV, 0);
                 }
             } 
-            else if (br_ctrl[ch].initial_state_pending)
-            {
-                /* A bistable relay retains its physical state across MCU restart. */
-                br_ctrl[ch].initial_state_pending = false;
-                br_ctrl[ch].pulseLen = bridge_pulse_len;
-                br_ctrl[ch].pulseCnt = br_ctrl[ch].pulseLen;
-                br_ctrl[ch].current_state = br_ctrl[ch].new_state;
-                if (br_ctrl[ch].current_state)
-                {
-                    addLogAdv(LOG_INFO, LOG_FEATURE_DRV, "Bridge Driver: %lu : INITIAL FORWARD PULSE", (unsigned long)xTaskGetTickCount());
-                    HAL_PIN_SetOutputValue(br_ctrl[ch].GPIO_HLW_FWD, 1);
-                }
-                else
-                {
-                    addLogAdv(LOG_INFO, LOG_FEATURE_DRV, "Bridge Driver: %lu : INITIAL REVERSE PULSE", (unsigned long)xTaskGetTickCount());
-                    HAL_PIN_SetOutputValue(br_ctrl[ch].GPIO_HLW_REV, 1);
-                }
-            }
             else if (br_ctrl[ch].current_state < br_ctrl[ch].new_state)
             {
                 /* Detected change in state - Forward Move */
