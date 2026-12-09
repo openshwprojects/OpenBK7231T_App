@@ -23,6 +23,12 @@ typedef struct BRIDGE_CONTROL {
 static BRIDGE_CONTROL *br_ctrl = NULL;
 static int ch_count = 0;
 static int bridge_pulse_len = 50;
+#ifdef WINDOWS
+static bool fail_next_allocation;
+void Bridge_driver_TestFailNextAllocation(void) {
+    fail_next_allocation = true;
+}
+#endif
 
 /**************************************************************************************/
 commandResult_t Bridge_Pulse_length(const void *context, const char *cmd, const char *args, int cmdFlags)
@@ -59,72 +65,94 @@ void Bridge_driver_Init()
 {
     int i;
     int ch = 0;
+    int reverse = 0;
+    int reverseCount;
 
     addLogAdv(LOG_INFO, LOG_FEATURE_DRV, "Bridge Driver Init.");	
    
+    if (br_ctrl != NULL)
+        Bridge_driver_DeInit();
+
     ch_count = PIN_CountPinsWithRole(IOR_BridgeForward);
-    if (ch_count != PIN_CountPinsWithRole(IOR_BridgeReverse))
+    reverseCount = PIN_CountPinsWithRole(IOR_BridgeReverse);
+    if (ch_count != reverseCount)
     {
-        addLogAdv(LOG_WARN, LOG_FEATURE_DRV, "Bridge Driver Pins mismatched ");
+        addLogAdv(LOG_WARN, LOG_FEATURE_DRV, "Bridge Driver Pins mismatched");
+        if (ch_count > reverseCount)
+            ch_count = 0;
     }
 
-    if (ch_count>0)
+    if (ch_count > 0)
     {
-        /* Bridge channel detected */
-        addLogAdv(LOG_INFO, LOG_FEATURE_DRV, "Detected %i bridge channels", ch_count);
-        if (br_ctrl != NULL)
-            os_free(br_ctrl);
-        /* Allocate memeory */
-        br_ctrl = (BRIDGE_CONTROL *)os_malloc(sizeof(BRIDGE_CONTROL)*ch_count);
-        /* Reset settings */
-        for(ch=0;ch<ch_count;ch++)
+#ifdef WINDOWS
+        br_ctrl = fail_next_allocation ? NULL : (BRIDGE_CONTROL *)os_malloc(sizeof(BRIDGE_CONTROL) * ch_count);
+        fail_next_allocation = false;
+#else
+        br_ctrl = (BRIDGE_CONTROL *)os_malloc(sizeof(BRIDGE_CONTROL) * ch_count);
+#endif
+        if (br_ctrl == NULL)
         {
-            br_ctrl[ch].GPIO_HLW_FWD = -1;
-            br_ctrl[ch].GPIO_HLW_REV = -1;
-            br_ctrl[ch].channel = -1;
-            br_ctrl[ch].current_state = 0;
-            br_ctrl[ch].new_state = -1;
-            br_ctrl[ch].pulseCnt = 0;
-            br_ctrl[ch].pulseLen = bridge_pulse_len;
+            addLogAdv(LOG_ERROR, LOG_FEATURE_DRV, "Bridge Driver allocation failed");
+            ch_count = 0;
         }
-        /* Read PIN Roles */
-        ch = 0;
-        for(i=0;i<PLATFORM_GPIO_MAX;i++)
+        else
         {
-            if (PIN_GetPinRoleForPinIndex(i)==IOR_BridgeForward)
-            {                
-                br_ctrl[ch].GPIO_HLW_FWD = i;
-                ch++;
-                if (ch == ch_count)
-                    break;
-            }
-        }
-        ch = 0;
-        for(i=0;i<PLATFORM_GPIO_MAX;i++)
-        {
-            if (PIN_GetPinRoleForPinIndex(i)==IOR_BridgeReverse)
+            int valid = 1;
+            ch = 0;
+            for (i = 0; i < PLATFORM_GPIO_MAX && valid; i++)
             {
-                br_ctrl[ch].GPIO_HLW_REV = i;
+                int channel;
+                if (PIN_GetPinRoleForPinIndex(i) != IOR_BridgeForward)
+                    continue;
+
+                channel = PIN_GetPinChannelForPinIndex(i);
+                if (ch == ch_count || channel < 0 || channel >= CHANNEL_MAX)
+                {
+                    valid = 0;
+                    break;
+                }
+                // Keep the released driver's pairing by GPIO order.
+                while (reverse < PLATFORM_GPIO_MAX && PIN_GetPinRoleForPinIndex(reverse) != IOR_BridgeReverse)
+                    reverse++;
+                if (reverse == PLATFORM_GPIO_MAX)
+                {
+                    valid = 0;
+                    break;
+                }
+
+                if (PIN_GetPinChannelForPinIndex(reverse) != channel)
+                {
+                    addLogAdv(LOG_WARN, LOG_FEATURE_DRV, "Bridge P%i/P%i: FWD and REV have different channels", i, reverse);
+                }
+
+                br_ctrl[ch].GPIO_HLW_FWD = i;
+                br_ctrl[ch].GPIO_HLW_REV = reverse;
+                br_ctrl[ch].channel = channel;
+                br_ctrl[ch].current_state = 0;
+                br_ctrl[ch].new_state = CHANNEL_Get(channel);
+                br_ctrl[ch].pulseCnt = 0;
+                br_ctrl[ch].pulseLen = bridge_pulse_len;
+                reverse++;
                 ch++;
-                if (ch == ch_count)
-                    break;                
+            }
+            if (!valid || ch != ch_count)
+            {
+                addLogAdv(LOG_WARN, LOG_FEATURE_DRV, "Bridge Driver invalid pin map");
+                os_free(br_ctrl);
+                br_ctrl = NULL;
+                ch_count = 0;
+            }
+            else
+            {
+                addLogAdv(LOG_INFO, LOG_FEATURE_DRV, "Detected %i bridge channels", ch_count);
+                for (ch = 0; ch < ch_count; ch++)
+                {
+                    addLogAdv(LOG_INFO, LOG_FEATURE_DRV, "BR%i FWD = %i REV = %i Channel = %i State = %i",
+                        ch, br_ctrl[ch].GPIO_HLW_FWD, br_ctrl[ch].GPIO_HLW_REV,
+                        br_ctrl[ch].channel, br_ctrl[ch].new_state);
+                }
             }
         }
-        /* Detect assigned channels */
-        for(ch=0;ch<ch_count;ch++)
-        {
-            br_ctrl[ch].channel = PIN_GetPinChannelForPinIndex(br_ctrl[ch].GPIO_HLW_FWD);
-            br_ctrl[ch].new_state = CHANNEL_Get(br_ctrl[ch].channel);
-            addLogAdv(LOG_INFO, LOG_FEATURE_DRV, "BR%i GPIO_HLW_FWD = %i", ch, br_ctrl[ch].GPIO_HLW_FWD);
-            addLogAdv(LOG_INFO, LOG_FEATURE_DRV, "BR%i GPIO_HLW_REV = %i", ch, br_ctrl[ch].GPIO_HLW_REV);
-            addLogAdv(LOG_INFO, LOG_FEATURE_DRV, "BR%i Channel      = %i", ch, br_ctrl[ch].channel);
-            addLogAdv(LOG_INFO, LOG_FEATURE_DRV, "BR%i New State    = %i", ch, br_ctrl[ch].new_state);
-        }
-    } else {
-        /* No Bridge drivers defined */
-        if (br_ctrl != NULL)
-            os_free(br_ctrl);
-        br_ctrl = NULL;
     }
 
     /* register commands */
@@ -139,7 +167,15 @@ void Bridge_driver_Init()
 /***************************************************************************************/
 void Bridge_driver_DeInit()
 {
-    os_free(br_ctrl);
+    if (br_ctrl != NULL)
+    {
+        for (int ch = 0; ch < ch_count; ch++)
+        {
+            HAL_PIN_SetOutputValue(br_ctrl[ch].GPIO_HLW_FWD, 0);
+            HAL_PIN_SetOutputValue(br_ctrl[ch].GPIO_HLW_REV, 0);
+        }
+        os_free(br_ctrl);
+    }
     br_ctrl = NULL;
     ch_count = 0;
 }
@@ -153,6 +189,7 @@ void Bridge_driver_QuickFrame()
     {
         for (ch=0;ch<ch_count;ch++)
         {
+            br_ctrl[ch].new_state = CHANNEL_Get(br_ctrl[ch].channel);
             if (br_ctrl[ch].pulseCnt>0)
             {
                 /* Pulse timer */
@@ -184,24 +221,6 @@ void Bridge_driver_QuickFrame()
                 HAL_PIN_SetOutputValue(br_ctrl[ch].GPIO_HLW_REV, 1);
                 br_ctrl[ch].current_state = br_ctrl[ch].new_state;
 				CHANNEL_Set(br_ctrl[ch].channel, br_ctrl[ch].new_state, 0);
-            }
-        }
-    }
-}
-
-/***************************************************************************************/
-void Bridge_driver_OnChannelChanged(int ch, int value)
-{
-    int i;
-
-    if (br_ctrl != NULL)
-    {
-        for (i=0;i<ch_count;i++)
-        {
-            if (br_ctrl[i].channel == ch)
-            {
-                addLogAdv(LOG_DEBUG, LOG_FEATURE_DRV, "Bridge Driver OnChannelChanged: CH:%i VAL:%i", ch, value);
-                br_ctrl[i].new_state = value;
             }
         }
     }

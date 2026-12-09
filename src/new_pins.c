@@ -1244,12 +1244,6 @@ void PIN_SetPinRoleForPinIndex(int index, int role) {
 		case IOR_BridgeForward:
 		case IOR_BridgeReverse:
 		{
-			int channelIndex;
-			int channelValue;
-
-			channelIndex = PIN_GetPinChannelForPinIndex(index);
-			channelValue = g_channelValues[channelIndex];
-
 			HAL_PIN_Setup_Output(index);
 			HAL_PIN_SetOutputValue(index, 0);
 		}
