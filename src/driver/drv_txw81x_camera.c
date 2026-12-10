@@ -19,7 +19,14 @@
 #include "project_config.h"
 #include "../libraries/obktime/obktime.h"	// for time functions
 
+
 extern struct vpp_device* vpp_test;
+extern void csi_set_swap_d5_d6(uint8 enable); 
+
+//I2C register read/write helpers
+extern int32 csi_sensor_write_reg(uint16 reg, uint8 val);
+extern int32 csi_sensor_read_reg(uint16 reg, uint8 *val);
+
 bool isStarted = false;
 bool showTimestamp = false;
 extern time_t g_ntpTime;
@@ -71,6 +78,55 @@ void CMD_ShowTimestamp(const void* context, const char* cmd, const char* args, i
 	vpp_set_watermark0_enable(vpp_test, showTimestamp);
 }
 
+void CMD_CamSetReg(const void* context, const char* cmd, const char* args, int cmdFlags)
+{
+	uint16 reg ;
+	uint8 val;
+	int32 ret;
+
+	Tokenizer_TokenizeString(args, 0);
+	if (Tokenizer_GetArgsCount() < 2) {
+		ADDLOG_ERROR(LOG_FEATURE_CMD, "CamSetReg: usage CamSetReg <reg> <value>, e.g. CamSetReg 0x86 0x30");
+		return;
+	}
+	reg = (uint16)Tokenizer_GetArgInteger(0);
+	val = (uint8)Tokenizer_GetArgInteger(1);
+
+	ret = csi_sensor_write_reg(reg, val);
+	ADDLOG_INFO(LOG_FEATURE_CMD, "CamSetReg: wrote 0x%02x = 0x%02x (ret=%d)", reg, val, ret);
+}
+
+void CMD_CamGetReg(const void* context, const char* cmd, const char* args, int cmdFlags)
+{
+	uint16 reg;
+	uint8 val;
+	int32 ret;
+
+	Tokenizer_TokenizeString(args, 0);
+	if (Tokenizer_GetArgsCount() < 1) {
+		ADDLOG_ERROR(LOG_FEATURE_CMD, "CamGetReg: usage CamGetReg <reg>, e.g. CamGetReg 0x86");
+		return;
+	}
+	reg = (uint16)Tokenizer_GetArgInteger(0);
+
+	ret = csi_sensor_read_reg(reg, &val);
+	ADDLOG_INFO(LOG_FEATURE_CMD, "CamGetReg: 0x%02x = 0x%02x (ret=%d)", reg, val, ret);
+}
+
+void CMD_TXWCAM_SwapD5D6(const void* context, const char* cmd, const char* args, int cmdFlags)
+{
+	uint8 enable;
+
+	Tokenizer_TokenizeString(args, 0);
+	if (Tokenizer_GetArgsCount() < 1) {
+		ADDLOG_ERROR(LOG_FEATURE_CMD, "TXWCAM_SwapD5D6: usage TXWCAM_SwapD5D6 <0|1>");
+		return;
+	}
+	enable = Tokenizer_GetArgInteger(0) > 0 ? 1 : 0;
+	csi_set_swap_d5_d6(enable);
+	ADDLOG_INFO(LOG_FEATURE_CMD, "TXWCAM_SwapD5D6: %s", enable ? "ON (swapped)" : "OFF (normal)");
+}
+
 void TXW_Cam_Init(void)
 {
 	if(!isStarted)
@@ -101,6 +157,24 @@ void TXW_Cam_Init(void)
 	//cmddetail:"fn":"CMD_ShowTimestamp","file":"driver/drv_txw81x_camera.c","requires":"NTP",
 	//cmddetail:"examples":"CAM_Show_Timestamp 1"}
 	CMD_RegisterCommand("CAM_Show_Timestamp", CMD_ShowTimestamp, NULL);
+
+	//cmddetail:{"name":"CamSetReg","args":"[Register][Value]",
+	//cmddetail:"descr":"Writes a single byte directly to the active camera sensor's I2C register, live, for tuning without a rebuild/reflash cycle. Both args accept hex (0x..) or decimal.",
+	//cmddetail:"fn":"CMD_CamSetReg","file":"driver/drv_txw81x_camera.c","requires":"",
+	//cmddetail:"examples":"CamSetReg 0x86 0x30"}
+	CMD_RegisterCommand("CamSetReg", CMD_CamSetReg, NULL);
+
+	//cmddetail:{"name":"CamGetReg","args":"[Register]",
+	//cmddetail:"descr":"Reads back a single byte from the active camera sensor's I2C register and prints it to the log.",
+	//cmddetail:"fn":"CMD_CamGetReg","file":"driver/drv_txw81x_camera.c","requires":"",
+	//cmddetail:"examples":"CamGetReg 0x86"}
+	CMD_RegisterCommand("CamGetReg", CMD_CamGetReg, NULL);
+
+	//cmddetail:{"name":"TXWCAM_SwapD5D6","args":"[0|1]",
+	//cmddetail:"descr":"Swaps DVP data lines D5 and D6 in hardware (TXW81x BIT(16) of DVP CON) for boards with crossed D5/D6 PCB traces.",
+	//cmddetail:"fn":"CMD_TXWCAM_SwapD5D6","file":"driver/drv_txw81x_camera.c","requires":"",
+	//cmddetail:"examples":"TXWCAM_SwapD5D6 1"}
+	CMD_RegisterCommand("TXWCAM_SwapD5D6", CMD_TXWCAM_SwapD5D6, NULL);
 }
 
 void TXW_Cam_RunEverySecond(void)
