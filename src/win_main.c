@@ -304,6 +304,9 @@ void Win_DoUnitTests()
 	Test_Http();
 	Test_Http_LED();
 	Test_DeviceGroups();
+#if ENABLE_MQTT
+	Test_MQTT_CallbackLifecycle();
+#endif
 
 	// Just to be sure
 	// Must be last step
