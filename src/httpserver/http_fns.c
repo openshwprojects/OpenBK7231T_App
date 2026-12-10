@@ -3763,6 +3763,13 @@ int http_fn_ota(http_request_t* request) {
 #ifndef OBK_OTA_EXTENSION
 	poststr(request, "<h3>Sorry, OTA update not implemented for " DEVICENAME_PREFIX_FULL " </h3>");
 #else
+#if PLATFORM_BK7236
+	poststr(request, "<p>Choose the OpenBK7236 PCZL update file ending in _PCZL.bin.</p>");
+#if ENABLE_SEND_POSTANDGET
+	add_label_text_field(request, "URL for a PCZL update", "host", "", "<form action=\"/ota_exec\">");
+	poststr(request, "<br><input type=\"submit\" value=\"Download update\"></form>");
+#endif
+#else
 	poststr(request, "<p>It's recommended to use the OTA option in the Web Application, where you can easily drag and drop files.<br><br>If you have an HTTP server providing the OTA file, you may enter the URL below. "
 #if PLATFORM_BEKEN || PLATFORM_ARMINO
 	" On Beken platforms, the .rbl file is used for OTA updates."
@@ -3772,13 +3779,26 @@ int http_fn_ota(http_request_t* request) {
 	poststr(request, "<br>\
 <input type=\"submit\" value=\"Submit\" onclick=\"return confirm('Are you sure?')\">\
 </form>");
+#endif
 
+#if PLATFORM_BK7236
+	const char htmlOTA[] =
+		"<script>const o=document.getElementById('otafile'),d=document.querySelector('dialog');"
+		"async function doota(){const f=o.files[0];if(!f||!f.name.toLowerCase().endsWith('_pczl.bin'))"
+		"{alert('Choose a BK7236 PCZL update file');return;}d.textContent='Uploading firmware...';d.showModal();"
+		"try{let r=await fetch('/api/ota',{method:'POST',body:f}),result=await r.json();"
+		"if(!r.ok||!result.staged)throw Error(result.msg||'OTA rejected');"
+		"d.textContent='Update staged. The device is restarting.';"
+		"await fetch('/api/reboot',{method:'POST'});setTimeout(()=>location.href='/',25000);"
+		"}catch(e){d.close();alert(e.message);}}</script>";
+#else
 	const char htmlOTA[] = "<script>var o=document.getElementById('otafile'),d=document.querySelector('dialog'),h=document.getElementById('hint'),D='OTA started! Please wait ',R=/" DEVICENAME_PREFIX_FULL "_.*" 
 #ifdef OBK_OTA_NAME_EXTENSION
 	OBK_OTA_NAME_EXTENSION
 #endif
 	OBK_OTA_EXTENSION "/,SR=R.source,mr=(e)=>e.name.match(R);doota=()=>{f=o.files[0];if(f&&(f)){d.showModal();var t=30;setTimeout(()=>{d.close(),location.href='/'},1e3*t),setInterval(()=>d.innerHTML=D+t--+' secs',1e3),fetch('/api/ota',{method:'POST',body:f}).then((e)=>{e.ok&&fetch('/index?restart=1')})}else alert(f?'filename invalid':'no file selected')};d.innerHTML=D,o.addEventListener('change',((e)=>{const t=e.target.files[0];if(!t)return;h.innerHTML=mr(t)?'':'Selected file does <b>not</b> match required format '+SR+'!'}))</script>";
 
+#endif
 	poststr(request, "<br><br><br>Expert feature: Upload firmware OTA file.<br>If unsure, please use Web App!<br><span id='hint' style='color: yellow;'></span><br><br>");
 	poststr(request, "<input id='otafile' type='file' accept='" OBK_OTA_EXTENSION "'>");
 	poststr(request, "<input type='button' class='bred' onclick='doota();' value='START OTA - No file check - will reboot after OTA'><dialog></dialog>");
