@@ -34,7 +34,26 @@
 
 #include "drv_spidma.h"
 
+#if PLATFORM_BK7231T
+// The BK7231T has the older SPI block: CTRL +0x0, STAT +0x4, DAT +0x8 and no
+// SPI_CONFIG register (spi_bk7231n.h describes the BK7231N layout, where
+// SPI_CONFIG is +0x4 and DAT +0xC). See beken378/driver/spi/spi.h of the
+// BK7231T SDK; the stock Tuya firmware also points its TX DMA at 0x00802708.
+#undef SPI_STAT
+#undef SPI_DAT
+#define SPI_STAT				(SPI_BASE + 1 * 4)
+#define SPI_DAT					(SPI_BASE + 2 * 4)
+#define SPI_T_RXFIFO_EMPTY		(0x01UL << 2)
+#define SPIDMA_HAS_CONFIG_REG	0
+#else
+#define SPIDMA_HAS_CONFIG_REG	1
+#endif
+// Upper bound for one DMA frame: 20 ms plus 1 ms per 128 bytes (the slowest
+// configuration sends more than 300 bytes per ms).
+#define SPIDMA_TX_TIMEOUT_MS(len)	(20 + (len) / 128)
+
 static struct bk_spi_dev *spi_dev;
+void spidma_master_dma_tx_disable(void);
 
 static void setSpiCtrlRegister(unsigned long bit, BOOLEAN val) {
 	UINT32 value;
@@ -50,6 +69,9 @@ static void setSpiCtrlRegister(unsigned long bit, BOOLEAN val) {
 
 static void setSpiConfigRegister(unsigned long bit, BOOLEAN val) {
 	UINT32 value;
+#if !SPIDMA_HAS_CONFIG_REG
+	return;
+#endif
 
 	value = REG_READ(SPI_CONFIG);
 	if (val == 0) {
@@ -62,6 +84,9 @@ static void setSpiConfigRegister(unsigned long bit, BOOLEAN val) {
 
 static void set_txtrans_len(UINT32 val) {
 	UINT32 value;
+#if !SPIDMA_HAS_CONFIG_REG
+	return;
+#endif
 
 	value = REG_READ(SPI_CONFIG);
 
@@ -129,6 +154,9 @@ static void spi_set_clock(UINT32 max_hz)
 			BK_SPI_PRT("input clk > 30MHz, set input clk = 30MHz\n");
 		} else
 			spi_clk = max_hz;
+		// param was used uninitialized here: CMD_CLK_PWR_DOWN ORs it into the
+		// peripheral clock power-down register, which could stop random clocks.
+		param = PWD_SPI_CLK_BIT;
 		sddev_control(ICU_DEV_NAME, CMD_CLK_PWR_DOWN, &param);
 		source_clk = SPI_PERI_CLK_DCO;
 		param = PCLK_POSI_SPI;
@@ -279,7 +307,9 @@ void spidma_spi_dma_tx_finish_callback(UINT32 param) {
 
 	//ToDo: USer
 	ADDLOG_EXTRADEBUG(LOG_FEATURE_CMD, "spi dma tx finish callback");
+#if SPIDMA_HAS_CONFIG_REG
 	spidma_dma_tx_enable(0);
+#endif
 }
 
 
@@ -335,6 +365,11 @@ void spidma_spi_master_dma_config(UINT32 mode, UINT32 rate) {
 	ADDLOG_EXTRADEBUG(LOG_FEATURE_CMD, "spi master dma init: mode:%d, rate:%d", mode, rate);
 	spidma_spi_configure(rate, mode);
 
+#if !SPIDMA_HAS_CONFIG_REG
+	// TX FIFO threshold used for the DMA requests, as in the stock Tuya firmware.
+	setSpiCtrlRegister(0x1, 1);
+	setSpiCtrlRegister(0x2, 0);
+#endif
 	//disable tx/rx int disable
 	param = 0;
 	setSpiCtrlRegister(TXINT_EN, param);
@@ -360,6 +395,11 @@ void spidma_spi_master_dma_config(UINT32 mode, UINT32 rate) {
 
 	param = 0;
 	setSpiCtrlRegister(TXOVR_EN, param);
+#if !SPIDMA_HAS_CONFIG_REG
+	// The BK7231T SPI is always full duplex: every byte sent clocks one byte into
+	// the RX FIFO. Let it overflow, otherwise the master stalls once it is full.
+	setSpiCtrlRegister(RXOVR_EN, 1);
+#endif
 	//sddev_control(SPI_DEV_NAME, CMD_SPI_TXOVR_EN, (void *)&param);
 
 	param = 1;
@@ -473,13 +513,30 @@ int spidma_spi_master_dma_send(struct spi_message *spi_msg) {
 	GLOBAL_INT_RESTORE();
 	ADDLOG_EXTRADEBUG(LOG_FEATURE_CMD, "before enable tx 0x%08x", REG_READ(SPI_CONFIG));
 
+#if !SPIDMA_HAS_CONFIG_REG
+	// Drop the bytes clocked into the RX FIFO by the previous frame.
+	for (int i = 0; i < 512 && !(REG_READ(SPI_STAT) & SPI_T_RXFIFO_EMPTY); i++)
+		(void)REG_READ(SPI_DAT);
+#endif
+	// Clear a late signal from a previously dropped frame, otherwise the wait
+	// below would return before this frame is sent.
+	rtos_get_semaphore(&spi_dev->dma_tx_sem, 0);
 	spidma_dma_tx_enable(1);
 	ADDLOG_EXTRADEBUG(LOG_FEATURE_CMD, "enable tx 0x%08x", REG_READ(SPI_CONFIG));
 	/* wait tx finish */
 	//if (user_dma_tx_finish_callback == NULL) {
 	//因为写DMA是主动操作，所以DMA传输完成后，SPI不一定发送完成了。
 
-	rtos_get_semaphore(&spi_dev->dma_tx_sem, BEKEN_NEVER_TIMEOUT);
+	// Bounded wait: if the DMA finish interrupt never comes, drop this frame
+	// instead of blocking the calling thread forever, and force the DMA
+	// address/length to be reprogrammed on the next send.
+	if (rtos_get_semaphore(&spi_dev->dma_tx_sem, SPIDMA_TX_TIMEOUT_MS(spi_msg->send_len)) != kNoErr) {
+		spidma_master_dma_tx_disable();
+		spi_dev->tx_ptr = NULL;
+		spi_dev->tx_len = 0;
+		ADDLOG_ERROR(LOG_FEATURE_CMD, "spi_dma_send_ timeout, frame dropped");
+		return -4;
+	}
 	ret = spi_dev->flag;
 	//ADDLOG_ERROR(LOG_FEATURE_CMD, "rtos_semaphore ret 0x%08x", ret);
 	//} else
@@ -513,11 +570,74 @@ void SPIDMA_Init(struct spi_message *spi_msg) {
 	param = PWD_SPI_CLK_BIT;
 	sddev_control(ICU_DEV_NAME, CMD_CLK_PWR_UP, &param);
 
+#if PLATFORM_BK7231T
+	// 8 MHz requested = DCO 120 MHz / 14 = 8.57 MHz, see SPIDMA_StartTX.
+	spidma_spi_master_dma_tx_init(0, 8000000, spi_msg);
+	// A repeated Init goes through spidma_spi_master_deinit(), which powers the
+	// SPI clock down again: set the clock (source and power) once more.
+	spi_set_clock(8000000);
+#else
 	spidma_spi_master_dma_tx_init(0, 3000000, spi_msg);
+#endif
 }
 
+#if PLATFORM_BK7231T
+// On the BK7231T the 4-SPI-bits-per-LED-bit encoding of drv_spiLED.c only
+// reaches the first LEDs of some strings (seen on a Tuya MSL2 fairy light,
+// board HYS-03-018: only the first ~12 of 100 LEDs followed). The stock Tuya
+// firmware sends one SPI byte per LED bit at 8.57 MHz instead: 0xC0 = 0
+// (233 ns high), 0xFC = 1 (700 ns high), 933 ns period, which is within the
+// WS2812B/SM16703P timings. Each 4-bit group of the drv_spiLED.c buffer
+// (1000 = 0, 1110 = 1, 0000 = padding) becomes one such byte here.
+//
+// Between frames the line idles high on this chip, so the first LED read a
+// spurious 1 in front of its first byte. A leading low period of 256 bytes
+// (about 240 us) acts as a reset and fixes it.
+#define SPIDMA_T_RESET_BYTES	256
+static struct spi_message spidma_t_msg;
+static UINT8 *spidma_t_buf = NULL;
+static UINT32 spidma_t_len = 0;
+
+static UINT8 spidma_t_byte(UINT8 nibble) {
+	if (nibble == 0xE)
+		return 0xFC;
+	if (nibble == 0x8)
+		return 0xC0;
+	return 0x00;
+}
+#endif
+
 void SPIDMA_StartTX(struct spi_message *spi_msg) {
+#if PLATFORM_BK7231T
+	UINT32 n = spi_msg->send_len, i;
+	UINT32 len = SPIDMA_T_RESET_BYTES + 2 * n;
+	UINT8 *d;
+
+	if (spidma_t_len != len) {
+		if (spidma_t_buf)
+			os_free(spidma_t_buf);
+		spidma_t_buf = (UINT8 *)os_malloc(len);
+		if (spidma_t_buf == NULL) {
+			spidma_t_len = 0;
+			ADDLOG_ERROR(LOG_FEATURE_CMD, "SPIDMA_StartTX: out of memory");
+			return;
+		}
+		memset(spidma_t_buf, 0, SPIDMA_T_RESET_BYTES);
+		spidma_t_len = len;
+	}
+	d = spidma_t_buf + SPIDMA_T_RESET_BYTES;
+	for (i = 0; i < n; i++) {
+		UINT8 b = spi_msg->send_buf[i];
+		d[2 * i] = spidma_t_byte(b >> 4);
+		d[2 * i + 1] = spidma_t_byte(b & 0xF);
+	}
+	spidma_t_msg = *spi_msg;
+	spidma_t_msg.send_buf = spidma_t_buf;
+	spidma_t_msg.send_len = len;
+	spidma_spi_master_dma_send(&spidma_t_msg);
+#else
 	spidma_spi_master_dma_send(spi_msg);
+#endif
 }
 
 void SPIDMA_StopTX() {
