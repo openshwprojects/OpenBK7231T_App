@@ -204,6 +204,8 @@ int EVENT_ParseEventName(const char *s) {
         return CMD_EVENT_IR_PANASONIC;
     if(!stricmp(s,"IR_NEC"))
         return CMD_EVENT_IR_NEC;
+    if(!stricmp(s,"IR_UNKNOWN"))
+        return CMD_EVENT_IR_UNKNOWN;
     if(!stricmp(s,"IR_SAMSUNG_LG"))
         return CMD_EVENT_IR_SAMSUNG_LG;
     if(!stricmp(s,"IR_SHARP"))
