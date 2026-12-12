@@ -12,9 +12,9 @@ static float voltage_cal = 1;
 static float current_cal = 1;
 static float power_cal = 1;
 
-static int latest_raw_voltage;
+static float latest_raw_voltage;
 static float latest_raw_current;
-static int latest_raw_power;
+static float latest_raw_power;
 
 //#define PWRCAL_DEBUG
 
@@ -104,6 +104,18 @@ void PwrCal_Init(pwr_cal_type_t type, float default_voltage_cal,
 
 void PwrCal_Scale(int raw_voltage, float raw_current, int raw_power,
                   float *real_voltage, float *real_current, float *real_power) {
+    PwrCal_ScaleFloat(raw_voltage, raw_current, raw_power,
+                     real_voltage, real_current, real_power);
+}
+
+void PwrCal_ResetSamples(void) {
+    latest_raw_voltage = 0.0f;
+    latest_raw_current = 0.0f;
+    latest_raw_power = 0.0f;
+}
+
+void PwrCal_ScaleFloat(float raw_voltage, float raw_current, float raw_power,
+                      float *real_voltage, float *real_current, float *real_power) {
     latest_raw_voltage = raw_voltage;
     latest_raw_current = raw_current;
     latest_raw_power = raw_power;
