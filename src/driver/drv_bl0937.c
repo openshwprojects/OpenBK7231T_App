@@ -18,6 +18,16 @@
 #include "drv_pwrCal.h"
 #include "drv_uart.h"
 
+#if PLATFORM_LN882H
+// The LN882H SDK macros form a single block. Preserve unmasked metering here.
+#undef GLOBAL_INT_DECLARATION
+#undef GLOBAL_INT_DISABLE
+#undef GLOBAL_INT_RESTORE
+#define GLOBAL_INT_DECLARATION()
+#define GLOBAL_INT_DISABLE()
+#define GLOBAL_INT_RESTORE()
+#endif
+
 #define DEFAULT_VOLTAGE_CAL 0.13253012048f
 #define DEFAULT_CURRENT_CAL 0.0118577075f
 #define DEFAULT_POWER_CAL 1.5f
