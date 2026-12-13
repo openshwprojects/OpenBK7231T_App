@@ -193,11 +193,10 @@ void BL0937_RunEverySecond(void)
 #if 1
 	if(bNeedRestart)
 	{
-		addLogAdv(LOG_INFO, LOG_FEATURE_ENERGYMETER, "BL0937 pin change");
-
 		BL0937_Shutdown_Pins();
 		BL0937_Init_Pins();
 		GLOBAL_INT_RESTORE();
+		addLogAdv(LOG_INFO, LOG_FEATURE_ENERGYMETER, "BL0937 pin change");
 		return;
 	}
 
