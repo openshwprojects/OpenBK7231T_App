@@ -1282,6 +1282,13 @@ void delay_ms(UINT32 ms_count);
 
 #endif
 
+// Ports without interrupt save/restore definitions use an empty critical section.
+#if !defined(GLOBAL_INT_DECLARATION) && !defined(GLOBAL_INT_DISABLE) && !defined(GLOBAL_INT_RESTORE)
+#define GLOBAL_INT_DECLARATION()
+#define GLOBAL_INT_DISABLE()
+#define GLOBAL_INT_RESTORE()
+#endif
+
 typedef unsigned char byte;
 
 #if WINDOWS

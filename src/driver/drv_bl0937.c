@@ -114,10 +114,8 @@ void BL0937_Init_Pins()
 	HAL_AttachInterrupt(GPIO_HLW_CF, INTERRUPT_FALLING, HlwCfInterrupt);
 	HAL_AttachInterrupt(GPIO_HLW_CF1, INTERRUPT_FALLING, HlwCf1Interrupt);
 
-#if PLATFORM_BEKEN
 	GLOBAL_INT_DECLARATION();
 	GLOBAL_INT_DISABLE();
-#endif
 	g_vc_pulses = 0;
 	g_p_pulses = 0;
 	res_v = res_c = res_p = 0;
@@ -125,9 +123,7 @@ void BL0937_Init_Pins()
 	last_p = 0.0f;
 	PwrCal_ResetSamples();
 	pulseStamp = xTaskGetTickCount();
-#if PLATFORM_BEKEN
 	GLOBAL_INT_RESTORE();
-#endif
 }
 
 void BL0937_Init(void)
@@ -181,12 +177,8 @@ void BL0937_RunEverySecond(void)
 	}
 
 
-#if PLATFORM_BEKEN
 	GLOBAL_INT_DECLARATION();
 	GLOBAL_INT_DISABLE();
-#else
-
-#endif
 
 #if 1
 	if(bNeedRestart)
@@ -195,11 +187,7 @@ void BL0937_RunEverySecond(void)
 
 		BL0937_Shutdown_Pins();
 		BL0937_Init_Pins();
-#if PLATFORM_BEKEN
 		GLOBAL_INT_RESTORE();
-#else
-
-#endif
 		return;
 	}
 
@@ -212,9 +200,7 @@ void BL0937_RunEverySecond(void)
 	{
 		// A timer catch-up callback may run within the same RTOS tick. Keep
 		// its pulses and selector state for the next measurable window.
-#if PLATFORM_BEKEN
 		GLOBAL_INT_RESTORE();
-#endif
 		return;
 	}
 	if(g_sel != g_invertSEL)
@@ -234,11 +220,7 @@ void BL0937_RunEverySecond(void)
 	res_p = g_p_pulses;
 	g_p_pulses = 0;
 	pulseStamp = xPassedTicks;
-#if PLATFORM_BEKEN
 	GLOBAL_INT_RESTORE();
-#else
-
-#endif
 	//addLogAdv(LOG_INFO, LOG_FEATURE_ENERGYMETER,"Voltage pulses %i, current %i, power %i", res_v, res_c, res_p);
 
 	// Normalize before calibration so calibration commands see the same
