@@ -38,12 +38,13 @@ static commandResult_t Calibrate(const char *cmd, const char *args, float raw,
 	}
 
 
-    *cal = (cal_type == PWR_CAL_MULTIPLY ? real / raw : raw / real);
-    if (isnan(*cal) || ((*cal) > -VERY_SMALL_VAL && (*cal) < VERY_SMALL_VAL))
+    float candidate = (cal_type == PWR_CAL_MULTIPLY ? real / raw : raw / real);
+    if (!isfinite(candidate) || (candidate > -VERY_SMALL_VAL && candidate < VERY_SMALL_VAL))
     {
-        ADDLOG_ERROR(LOG_FEATURE_ENERGYMETER, "Calibration incorrect - value is zero");
+        ADDLOG_ERROR(LOG_FEATURE_ENERGYMETER, "Calibration incorrect - invalid coefficient");
         return CMD_RES_ERROR;
     }
+    *cal = candidate;
     CFG_SetPowerMeasurementCalibrationFloat(cfg_index, *cal);
 
 #ifdef PWRCAL_DEBUG
