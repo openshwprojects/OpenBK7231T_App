@@ -20,8 +20,14 @@ void HAL_FlashVars_IncreaseBootCount(){
 void HAL_FlashVars_SaveChannel(int index, int value) {
 
 }
+static int testChannel = -1;
+static int testValue;
+void HAL_FlashVars_TestSetChannelValue(int ch, int value) {
+	testChannel = ch;
+	testValue = value;
+}
 int HAL_FlashVars_GetChannelValue(int ch) {
-	return 0;
+	return ch == testChannel ? testValue : 0;
 }
 void HAL_FlashVars_SaveLED(byte mode, short brightness, short temperature, byte r, byte g, byte b, byte bEnableAll) {
 
