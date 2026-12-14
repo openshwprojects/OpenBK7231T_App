@@ -187,6 +187,36 @@ int32_t HAL_TCP_Write(uintptr_t fd, const char *buf, uint32_t len, uint32_t time
 
 int32_t HAL_TCP_Read(uintptr_t fd, char *buf, uint32_t len, uint32_t timeout_ms)
 {
+#if PLATFORM_BK7236
+    iotx_time_t deadline;
+    utils_time_countdown_ms(&deadline, timeout_ms);
+
+    for (;;) {
+        const uint32_t remaining = iotx_time_left(&deadline);
+        struct timeval timeout = {
+            .tv_sec = remaining / 1000,
+            .tv_usec = (remaining % 1000) * 1000,
+        };
+        fd_set readable;
+        FD_ZERO(&readable);
+        FD_SET(fd, &readable);
+
+        int result = select(fd + 1, &readable, NULL, NULL, &timeout);
+        if (result == 0)
+            return 0;
+        if (result > 0) {
+            result = recv(fd, buf, len, 0);
+            if (result > 0)
+                return result;
+            if (result == 0)
+                return -1;
+        }
+        if (errno != EINTR)
+            return -2;
+        if (iotx_time_left(&deadline) == 0)
+            return 0;
+    }
+#else
 #if 0
 	int err_code = 0;
 	uint32_t len_recv;
@@ -264,6 +294,7 @@ int32_t HAL_TCP_Read(uintptr_t fd, char *buf, uint32_t len, uint32_t timeout_ms)
     //priority to return data bytes if any data be received from TCP connection.
     //It will get error code on next calling
     return (0 != len_recv) ? len_recv : err_code;
+#endif
 }
 
 /*** TCP connection ***/

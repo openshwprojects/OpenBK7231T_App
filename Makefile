@@ -947,8 +947,7 @@ OpenBK7239N: prebuild_OpenBK7239N
 OpenBK7236: prebuild_OpenBK7236
 	cd sdk/OpenBK7239N && make bk7236 PROJECT=app APP_DIR=../../platforms/BK7236 PROJECT_DIR=../../platforms/BK7236 APP_VERSION=$(APP_VERSION) OBK_VARIANT=$(OBK_VARIANT) CONFIG_TOOLCHAIN_PATH=$(ARM_NONE_EABI_GCC_PATH)
 	mkdir -p output/$(APP_VERSION)
-	cp sdk/OpenBK7239N/build/bk7236/BK7236/package/all-app.bin output/$(APP_VERSION)/OpenBK7236_QIO_$(APP_VERSION).bin
-	cp sdk/OpenBK7239N/build/bk7236/BK7236/package/app_pack.rbl output/$(APP_VERSION)/OpenBK7236_${APP_VERSION}.rbl
+	python3 platforms/BK7236/package.py --build-dir sdk/OpenBK7239N/build/bk7236/BK7236 --output "output/$(APP_VERSION)" --version "$(APP_VERSION)"
 
 .PHONY: OpenMT7687
 OpenMT7687: prebuild_OpenMT7687
