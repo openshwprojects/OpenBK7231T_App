@@ -1016,7 +1016,7 @@ void Main_OnEverySecond()
 		g_openAP--;
 		if (0 == g_openAP)
 		{
-			HAL_SetupWiFiOpenAccessPoint(CFG_GetDeviceName());
+			HAL_SetupWiFiOpenAccessPoint(DeviceInfo_GetSetupAPName());
 			g_bOpenAccessPointMode = 1;
 		}
 	}

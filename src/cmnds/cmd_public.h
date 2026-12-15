@@ -348,5 +348,11 @@ commandResult_t RepeatingEvents_Cmd_ClearRepeatingEvents(const void* context, co
 commandResult_t CMD_resetSVM(const void* context, const char* cmd, const char* args, int cmdFlags);
 int RepeatingEvents_GetActiveCount();
 
+// set with the DeviceInfo command, falling back to the saved names and platform constants
+const char *DeviceInfo_GetName(void);
+const char *DeviceInfo_GetModel(void);
+const char *DeviceInfo_GetManufacturer(void);
+const char *DeviceInfo_GetSetupAPName(void);
+
 
 #endif // __CMD_PUBLIC_H__

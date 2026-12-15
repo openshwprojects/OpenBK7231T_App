@@ -184,6 +184,7 @@ int Test_GetJSONValue_IntFromArray(int index, const char *obj);
 const char *Test_GetJSONValue_StrFromArray(int index, const char *obj);
 const char *Test_GetJSONValue_StrFromNestedArray(const char *par, const char *key, int index);
 
+void SIM_ClearAndPrepareForMQTTTesting(const char *clientName, const char *groupName);
 void SIM_SendFakeMQTT(const char *text, const char *arguments);
 void SIM_SendFakeMQTTAndRunSimFrame_CMND(const char *command, const char *arguments);
 void SIM_SendFakeMQTTAndRunSimFrame_CMND_ViaGroupTopic(const char *command, const char *arguments);
