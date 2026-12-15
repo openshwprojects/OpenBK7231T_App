@@ -676,7 +676,7 @@ void setupAllWB2SPinsAsButtons()
 // supply length
 int postany(http_request_t *request, const char *str, int len)
 {
-#if PLATFORM_BL602 || PLATFORM_BEKEN_NEW || PLATFORM_RTL8720D
+#if (PLATFORM_BL602 && !ENABLE_HTTP_BATCHING) || PLATFORM_BEKEN_NEW || PLATFORM_RTL8720D
 	send(request->fd, str, len, 0);
 	return 0;
 #else
@@ -687,8 +687,8 @@ int postany(http_request_t *request, const char *str, int len)
 
 	if (NULL == str)
 	{
-		// fd will be NULL for unit tests where HTTP packet is faked locally
-		if (request->fd == 0)
+		// lwIP numbers sockets from 0, so fd 0 can be a real client
+		if (request->inProcess)
 		{
 			return request->replylen;
 		}

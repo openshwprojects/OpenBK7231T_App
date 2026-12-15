@@ -56,6 +56,9 @@ typedef struct http_request_tag {
 	int replylen;
 	int replymaxlen;
 	int fd;
+	// faked in-process, as by selftests: the final reply
+	// stays in the buffer instead of going to fd
+	int inProcess;
 
 	// user variables used to build JSON data
 	int userCounter;
