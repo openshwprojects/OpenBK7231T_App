@@ -483,7 +483,11 @@ int http_getRawArg(const char *base, const char *name, char *o, int maxSize)
 		const char *at = http_checkArg(base, name);
 		if (at)
 		{
-			at++;
+			// a last field without '=' stops http_checkArg on the terminator
+			if (*at == '=')
+			{
+				at++;
+			}
 			return http_copyCarg(at, o, maxSize);
 		}
 		while (*base != '&')
