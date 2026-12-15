@@ -228,6 +228,13 @@
 
 #elif PLATFORM_BL602
 
+// measured only with the classic SDK's lwIP and http_tcp_server.c
+#if !PLATFORM_BL_NEW
+// send HTTP output in reply-buffer chunks
+// instead of one send() per fragment
+#define ENABLE_HTTP_BATCHING				1
+#endif
+
 // #define ENABLE_SEND_POSTANDGET				1
 #define ENABLE_HA_DISCOVERY 					1
 #define ENABLE_MQTT								1
