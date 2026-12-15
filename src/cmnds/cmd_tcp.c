@@ -45,7 +45,9 @@ static void CMD_ClientThread(int fd)
 		if(len > 0) {
 			sleepTime = 0;
 			buf[len] = 0;
-			ADDLOG_ERROR(LOG_FEATURE_CMD, "TCP Console command: %s (raw len %i, strlen %i)", buf, len, strlen(buf) );
+			char redacted[CMD_REDACTED_LINE_SIZE];
+			ADDLOG_ERROR(LOG_FEATURE_CMD, "TCP Console command: %s (raw len %i, strlen %i)",
+				CMD_RedactForLog(buf, redacted, sizeof(redacted)), len, strlen(buf) );
 			LOG_SetRawSocketCallback(fd);
 			CMD_ExecuteCommand(buf,COMMAND_FLAG_SOURCE_TCP);
 			LOG_SetRawSocketCallback(0);

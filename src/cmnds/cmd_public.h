@@ -70,6 +70,13 @@ void CMD_Init_Delayed();
 void CMD_FreeAllCommands();
 void CMD_RunUartCmndIfRequired();
 command_t*CMD_RegisterCommand(const char* name, commandHandler_t handler, void* context);
+// Keeps a registered command's arguments, such as a password, out of the log.
+void CMD_MarkSensitive(const char* name);
+#define CMD_REDACTED_LINE_SIZE 64
+// Returns the line itself, or a copy in buffer with
+// everything after the first sensitive command's name masked.
+// Nested command lines, as in backlog or addRepeatingEvent, are searched too.
+const char* CMD_RedactForLog(const char* line, char* buffer, int bufferSize);
 commandResult_t CMD_ExecuteCommand(const char* s, int cmdFlags);
 commandResult_t CMD_ExecuteCommandArgs(const char* cmd, const char* args, int cmdFlags);
 // like a strdup, but will expand constants.
