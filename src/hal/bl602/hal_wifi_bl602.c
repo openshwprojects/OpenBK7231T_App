@@ -293,7 +293,13 @@ void HAL_WiFi_SetupStatusCallback(void (*cb)(int code))
 	g_wifiStatusCallback = cb;
 
 #if !PLATFORM_BL_NEW
-	aos_register_event_filter(EV_WIFI, wifi_event_handler, NULL);
+	// every registration adds a filter, and each one delivers every event again
+	static bool registered = false;
+	if(!registered)
+	{
+		aos_register_event_filter(EV_WIFI, wifi_event_handler, NULL);
+		registered = true;
+	}
 #endif
 }
 
@@ -322,13 +328,18 @@ void HAL_ConnectToWiFi(const char* ssid, const char* psk, obkStaticIP_t* ip)
 	if(g_powersave) wifi_mgmr_sta_ps_exit();
 
 	wifi_interface_t wifi_interface = wifi_mgmr_sta_enable();
-	wifi_mgmr_sta_connect_mid(wifi_interface,
+	// the SDK refuses an empty password; an open network needs NULL
+	if (wifi_mgmr_sta_connect_mid(&wifi_interface,
 		(char*)ssid,
-		(char*)psk,
+		*psk ? (char*)psk : NULL,
 		NULL, NULL,
 		0, 0,
 		ip->localIPAddr[0] == 0 ? 1 : 0,
-		WIFI_CONNECT_PMF_CAPABLE);
+		WIFI_CONNECT_PMF_CAPABLE) < 0)
+	{
+		ADDLOG_ERROR(LOG_FEATURE_GENERAL, "WiFi connect refused: the name must be at most 32 characters, "
+			"and the password empty, 5, or 8-63 characters");
+	}
 #else
 	wifi_sta_connect((char*)ssid, (char*)psk, NULL, NULL, 1, 0, 0, ip->localIPAddr[0] == 0 ? 1 : 0);
 #endif
