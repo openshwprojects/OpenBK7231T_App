@@ -246,6 +246,12 @@
 #define ENABLE_HTTP_BATCHING				1
 #endif
 
+// reads the classic SDK's lwIP statistics
+// and hooks into http_tcp_server.c
+#if !PLATFORM_BL_NEW
+#define ENABLE_NET_DIAG						1
+#endif
+
 // #define ENABLE_SEND_POSTANDGET				1
 #define ENABLE_HA_DISCOVERY 					1
 #define ENABLE_MQTT								1

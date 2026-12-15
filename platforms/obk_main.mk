@@ -25,6 +25,7 @@ OBKM_SRC  += $(OBK_SRCS)cmnds/cmd_enums.c
 OBKM_SRC  += $(OBK_SRCS)cmnds/cmd_eventHandlers.c
 OBKM_SRC  += $(OBK_SRCS)cmnds/cmd_if.c
 OBKM_SRC  += $(OBK_SRCS)cmnds/cmd_main.c
+OBKM_SRC  += $(OBK_SRCS)cmnds/cmd_netdiag.c
 OBKM_SRC  += $(OBK_SRCS)cmnds/cmd_newLEDDriver_colors.c
 OBKM_SRC  += $(OBK_SRCS)cmnds/cmd_newLEDDriver.c
 OBKM_SRC  += $(OBK_SRCS)cmnds/cmd_repeatingEvents.c

@@ -77,6 +77,15 @@ void CMD_MarkSensitive(const char* name);
 // everything after the first sensitive command's name masked.
 // Nested command lines, as in backlog or addRepeatingEvent, are searched too.
 const char* CMD_RedactForLog(const char* line, char* buffer, int bufferSize);
+#if ENABLE_NET_DIAG
+void CMD_InitNetDiag(void);
+// set by "NetDiag http 1" to log each HTTP connection
+extern int g_netDiagHttp;
+void NetDiag_CountSend(int fd, int sent);
+// returns the counts since the last take and clears them;
+// -1 for an fd out of range
+void NetDiag_TakeSends(int fd, int *bytes, int *calls, int *failures);
+#endif
 commandResult_t CMD_ExecuteCommand(const char* s, int cmdFlags);
 commandResult_t CMD_ExecuteCommandArgs(const char* cmd, const char* args, int cmdFlags);
 // like a strdup, but will expand constants.

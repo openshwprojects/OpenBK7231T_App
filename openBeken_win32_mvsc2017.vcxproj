@@ -183,6 +183,7 @@
     <ClCompile Include="src\cmnds\cmd_eventHandlers.c" />
     <ClCompile Include="src\cmnds\cmd_if.c" />
     <ClCompile Include="src\cmnds\cmd_main.c" />
+    <ClCompile Include="src\cmnds\cmd_netdiag.c" />
     <ClCompile Include="src\cmnds\cmd_newLEDDriver.c" />
     <ClCompile Include="src\cmnds\cmd_newLEDDriver_colors.c" />
     <ClCompile Include="src\cmnds\cmd_repeatingEvents.c" />

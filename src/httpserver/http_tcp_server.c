@@ -27,6 +27,29 @@
 static void tcp_server_thread(beken_thread_arg_t arg);
 static void tcp_client_thread(beken_thread_arg_t arg);
 
+#if ENABLE_NET_DIAG
+#include "../cmnds/cmd_public.h"
+
+static int NetDiag_Milliseconds(void) {
+	return (int)(xTaskGetTickCount() * portTICK_PERIOD_MS);
+}
+
+// logs the method and path only;
+// config forms put passwords in the query and body
+static void NetDiag_LogRequest(int fd, const char *request, int len) {
+	int n = 0;
+	int spaces = 0;
+
+	while (n < len && n < 80 && request[n] != '?' && request[n] != '\r' && request[n] != '\n') {
+		if (request[n] == ' ' && ++spaces == 2) {
+			break;
+		}
+		n++;
+	}
+	ADDLOG_INFO(LOG_FEATURE_HTTP, "HTTP fd %d request %.*s (%d bytes)", fd, n, request, len);
+}
+#endif
+
 
 xTaskHandle g_http_thread = NULL;
 
@@ -59,6 +82,9 @@ static void tcp_client_thread(beken_thread_arg_t arg)
 	int replyBufferSize = REPLY_BUFFER_SIZE;
 	//int res;
 	//char reply[8192];
+#if ENABLE_NET_DIAG
+	int started = NetDiag_Milliseconds();
+#endif
 
   //my_fd = fd;
 	rtos_delay_milliseconds(20);
@@ -125,10 +151,19 @@ static void tcp_client_thread(beken_thread_arg_t arg)
 	//addLog( "TCP received string %s",buf );
 	// returns length to be sent if any
 	//ADDLOG_ERROR(LOG_FEATURE_HTTP,  "TCP will process packet of len %i", request.receivedLen );
+#if ENABLE_NET_DIAG
+	if (g_netDiagHttp) {
+		NetDiag_LogRequest(fd, request.received, request.receivedLen);
+	}
+#endif
 	int lenret = HTTP_ProcessPacket(&request);
 	if (lenret > 0) {
 		//ADDLOG_ERROR(LOG_FEATURE_HTTP, "TCP sending reply len %i", lenret);
+#if ENABLE_NET_DIAG
+		NetDiag_CountSend(fd, send(fd, reply, lenret, 0));
+#else
 		send(fd, reply, lenret, 0);
+#endif
 	}
 
 	//rtos_delay_milliseconds(10);
@@ -142,7 +177,18 @@ exit:
 	if (reply != NULL)
 		os_free(reply);
 
+#if ENABLE_NET_DIAG
+	// taken before the close, which frees the fd for the next connection
+	int sentBytes, sendCalls, sendFailures;
+	NetDiag_TakeSends(fd, &sentBytes, &sendCalls, &sendFailures);
+#endif
 	lwip_close(fd);
+#if ENABLE_NET_DIAG
+	if (g_netDiagHttp) {
+		ADDLOG_INFO(LOG_FEATURE_HTTP, "HTTP fd %d closed at %d ms after %d bytes in %d sends, %d failed", fd,
+			NetDiag_Milliseconds() - started, sentBytes, sendCalls, sendFailures);
+	}
+#endif
 
 #if DISABLE_SEPARATE_THREAD_FOR_EACH_TCP_CLIENT
 
@@ -191,6 +237,12 @@ static void tcp_server_thread(beken_thread_arg_t arg)
 #endif
 #endif
 				strcpy(client_ip_str, inet_ntoa(client_addr.sin_addr));
+#if ENABLE_NET_DIAG
+				if (g_netDiagHttp) {
+					ADDLOG_INFO(LOG_FEATURE_HTTP, "HTTP accept %s:%d fd %d", client_ip_str,
+						ntohs(client_addr.sin_port), client_fd);
+				}
+#endif
 #if DISABLE_SEPARATE_THREAD_FOR_EACH_TCP_CLIENT
 				//ADDLOG_ERROR(LOG_FEATURE_HTTP, "HTTP [single thread] Client %s:%d connected, fd: %d", client_ip_str, client_addr.sin_port, client_fd);
 				// Use main server thread (blocking all other clients)
