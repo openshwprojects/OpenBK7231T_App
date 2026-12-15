@@ -72,3 +72,22 @@ side effects. Partial or oversized frames are discarded through the next CR. An
 MCU `model` announcement clears queued pre-reset commands and schedules fresh
 reads. Periodic reads also refresh mapped state. Stopping the driver or handing
 its UART to another driver prevents further UART processing.
+
+## Network recovery
+
+MCU-requested Wi-Fi reset is disabled whenever the driver starts. Add
+`miotAllowNetworkReset 1` after `startDriver MIoT` in the startup script to opt in.
+Use `miotAllowNetworkReset 0` to reject future requests. An accepted request already
+scheduled for reboot remains pending.
+
+When enabled, the MCU's `restore` command without arguments is acknowledged and
+clears both saved Wi-Fi networks through the normal configuration setters. The
+existing deferred save and reboot path returns the module to AP setup. MQTT,
+channel settings, property mappings, and LittleFS startup scripts are preserved.
+The MCU may reset its own fan settings independently of the module.
+
+Queued control writes are discarded, and new writes are rejected until reboot.
+Repeated `restore` requests are acknowledged without clearing settings again or
+postponing reboot. MCU identification and fresh reads can still resynchronize
+channel state. Full factory erase and firmware updates remain outside this
+handler. Until reboot, an accepted reset reports `unprov`.
