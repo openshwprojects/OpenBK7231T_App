@@ -13,6 +13,9 @@
 #include "drv_uart.h"
 #include <errno.h>
 #include <limits.h>
+#if ENABLE_HA_DISCOVERY && ENABLE_MQTT
+#include "../httpserver/hass.h"
+#endif
 
 #if ENABLE_DRIVER_MIOT
 
@@ -50,6 +53,7 @@ static int queueHead, queueCount;
 // MQTT publication or script execution.
 static SemaphoreHandle_t queueMutex;
 static bool queueAccepting;
+static int queueSpeedProperty = -1;
 static miotPending_t pending;
 static int pendingProperties[MIOT_FRAME], pendingCount;
 static int readbacks[MIOT_FRAME], readbackCount;
@@ -67,6 +71,465 @@ static int applyingValue;
 static char line[MIOT_LINE + 1];
 static size_t lineLength;
 static unsigned int pollSeconds;
+static bool MIoT_Int(const char *text, int *value);
+
+#if ENABLE_HA_DISCOVERY && ENABLE_MQTT
+static int fanProperties[4];
+typedef struct {
+	int property, count;
+	char labels[4][24];
+} miotFanEnum_t;
+static miotFanEnum_t fanMode, fanProfile;
+// The preset option whose place the profile labels take,
+// or -1 for a separate profile select
+static int fanProfilesAt = -1;
+#define MIOT_FAN_SWITCHES 4
+typedef struct {
+	int property;
+	char label[24];
+} miotFanSwitch_t;
+static miotFanSwitch_t fanSwitches[MIOT_FAN_SWITCHES];
+static int fanSwitchCount;
+static bool MIoT_FanConfigFits(const int *indices, const miotFanEnum_t *mode, const miotFanEnum_t *profile, int profilesAt);
+static int fanTimerProperties[2];
+static bool fanTimer;
+static bool fanEnabled, fanDirty, fanMqttReady, fanPublishPending;
+static char fanDiscoveryTopic[64] = "homeassistant";
+
+// BL602's lwIP MQTT client buffers 2,048 bytes of output (MQTT_OUTPUT_RINGBUF_SIZE),
+// and the fan config alone is 1.2 KB. The shared queue sends three items a tick and drops failures,
+// so fan discovery goes out from this outbox, one retained message a second, retried until sent.
+#define MIOT_OUTBOX 12
+
+typedef struct {
+	char *topic, *channel, *value;
+} miotOutboxItem_t;
+
+static miotOutboxItem_t outbox[MIOT_OUTBOX];
+
+static char *MIoT_Duplicate(const char *text) {
+	size_t size = strlen(text) + 1;
+	char *copy = os_malloc(size);
+	if (copy)
+		memcpy(copy, text, size);
+	return copy;
+}
+
+static void MIoT_OutboxFree(miotOutboxItem_t *item) {
+	if (item->topic)
+		os_free(item->topic);
+	if (item->channel)
+		os_free(item->channel);
+	if (item->value)
+		os_free(item->value);
+	item->topic = item->channel = item->value = NULL;
+}
+
+static miotOutboxItem_t *MIoT_OutboxFind(const char *topic, const char *channel) {
+	int i;
+	for (i = 0; i < MIOT_OUTBOX; i++)
+		if (outbox[i].topic && !strcmp(outbox[i].topic, topic) && !strcmp(outbox[i].channel, channel))
+			return &outbox[i];
+	return NULL;
+}
+
+static void MIoT_OutboxDrop(const char *topic, const char *channel) {
+	miotOutboxItem_t *item = MIoT_OutboxFind(topic, channel);
+	if (item)
+		MIoT_OutboxFree(item);
+}
+
+// Removes pending copies here and any handed
+// to the shared queue by MIoT_Stop.
+// Keeps both when the queue's lock times out.
+static bool MIoT_CancelFanPublish(const char *topic, const char *channel) {
+	if (!MQTT_CancelQueuedPublish(topic, channel))
+		return false;
+	MIoT_OutboxDrop(topic, channel);
+	return true;
+}
+
+// A newer message for the same entity replaces the pending one.
+// While the driver runs, a copy the cancel misses still goes out first:
+// MIoT_SendOutbox waits for the shared queue to drain.
+static void MIoT_QueueFanDiscovery(const char *topic, const char *channel, const char *value) {
+	miotOutboxItem_t *item;
+	int i;
+	MIoT_OutboxDrop(topic, channel);
+	MQTT_CancelQueuedPublish(topic, channel);
+	item = NULL;
+	for (i = 0; i < MIOT_OUTBOX && !item; i++)
+		if (!outbox[i].topic)
+			item = &outbox[i];
+	if (!item) {
+		addLogAdv(LOG_ERROR, LOG_FEATURE_DRV, "MIoT outbox full, dropped %s/%s", topic, channel);
+		return;
+	}
+	item->topic = MIoT_Duplicate(topic);
+	item->channel = MIoT_Duplicate(channel);
+	item->value = MIoT_Duplicate(value);
+	if (!item->topic || !item->channel || !item->value) {
+		addLogAdv(LOG_ERROR, LOG_FEATURE_DRV, "MIoT outbox out of memory, dropped %s/%s", topic, channel);
+		MIoT_OutboxFree(item);
+	}
+}
+
+// Waits a tick after the shared queue drains:
+// it may have emptied this same second,
+// with its last items still filling the buffer.
+static void MIoT_SendOutbox(void) {
+	static int queuedBefore;
+	int i, queued = MQTT_GetQueuedPublishCount();
+	bool idle = queued == 0 && queuedBefore == 0;
+	queuedBefore = queued;
+	if (!MQTT_IsReady() || !idle)
+		return;
+	for (i = 0; i < MIOT_OUTBOX; i++) {
+		if (!outbox[i].topic)
+			continue;
+		if (MQTT_Publish(outbox[i].topic, outbox[i].channel, outbox[i].value, OBK_PUBLISH_FLAG_RETAIN) == OBK_PUBLISH_OK)
+			MIoT_OutboxFree(&outbox[i]);
+		return;
+	}
+}
+
+// Removal messages must outlive the driver,
+// so the shared queue takes what is left.
+static void MIoT_HandOffOutbox(void) {
+	int i;
+	for (i = 0; i < MIOT_OUTBOX; i++) {
+		if (!outbox[i].topic)
+			continue;
+		MQTT_QueuePublish(outbox[i].topic, outbox[i].channel, outbox[i].value, OBK_PUBLISH_FLAG_RETAIN);
+		MIoT_OutboxFree(&outbox[i]);
+	}
+}
+
+static void MIoT_ClearFan(void) {
+	int i;
+	const ENTITY_TYPE types[] = {HASS_FAN, HASS_SELECT, HASS_SELECT, HASS_PERCENT, CUSTOM_SENSOR};
+	const char *titles[] = {NULL, "fan", "pr", "t", "r"};
+	for (i = 0; i < 5; i++) {
+		HassDeviceInfo *info;
+		if ((i == 2 && !fanProfile.count) || (i >= 3 && !fanTimer))
+			continue;
+		info = hass_init_device_info(types[i], 0, NULL, NULL, 0, titles[i]);
+		if (!info)
+			continue;
+		if (i == 1 || i == 2)
+			snprintf(info->channel, sizeof(info->channel), "select/%s/config", info->unique_id);
+		else if (i == 4)
+			snprintf(info->channel, sizeof(info->channel), "sensor/%s/config", info->unique_id);
+		MIoT_QueueFanDiscovery(fanDiscoveryTopic, info->channel, "");
+		hass_free_device_info(info);
+	}
+	for (i = 0; i < fanSwitchCount; i++) {
+		HassDeviceInfo *info = hass_init_device_info(RELAY, properties[fanSwitches[i].property].channel, NULL, NULL, 0, NULL);
+		if (!info)
+			continue;
+		MIoT_QueueFanDiscovery(fanDiscoveryTopic, info->channel, "");
+		hass_free_device_info(info);
+	}
+	MIoT_QueueFanDiscovery(CFG_GetMQTTClientId(), "miot/fan/get", "");
+}
+
+// extra starts with ',' and ends with '}',
+// replacing the object's closing brace
+static void MIoT_ExtendObject(char *json, int size, const char *extra) {
+	int end = (int)strlen(json) - 1;
+	strcpy_safe(json + end, extra, size - end);
+}
+
+static const char *MIoT_EnumLabel(const miotFanEnum_t *binding, int value) {
+	int option = value - properties[binding->property].min;
+	return option >= 0 && option < binding->count ? binding->labels[option] : NULL;
+}
+
+// NULL when the MCU reports a value outside the labelled range
+static const char *MIoT_PresetLabel(void) {
+	miotProperty_t *mode = &properties[fanMode.property];
+	if (fanProfilesAt >= 0 && mode->value - mode->min == fanProfilesAt)
+		return MIoT_EnumLabel(&fanProfile, properties[fanProfile.property].value);
+	return MIoT_EnumLabel(&fanMode, mode->value);
+}
+
+static void MIoT_PublishFanState(void) {
+	char state[384], extra[64];
+	const char *preset;
+	int i;
+	if (!fanEnabled || !fanDirty || !MQTT_IsReady())
+		return;
+	for (i = 0; i < 4; i++)
+		if (!properties[fanProperties[i]].known)
+			return;
+	snprintf(state, sizeof(state), "{\"power\":%s,\"speed\":%i,\"oscillation\":%s,\"angle\":%i}",
+			 properties[fanProperties[0]].value ? "true" : "false", properties[fanProperties[1]].value,
+			 properties[fanProperties[2]].value ? "true" : "false", properties[fanProperties[3]].value);
+	if ((fanMode.count && !properties[fanMode.property].known) || (fanProfile.count && !properties[fanProfile.property].known))
+		return;
+	if (fanMode.count) {
+		snprintf(extra, sizeof(extra), ",\"mode\":%i}", properties[fanMode.property].value);
+		MIoT_ExtendObject(state, sizeof(state), extra);
+	}
+	if (fanProfile.count) {
+		snprintf(extra, sizeof(extra), ",\"profile\":%i}", properties[fanProfile.property].value);
+		MIoT_ExtendObject(state, sizeof(state), extra);
+	}
+	preset = fanMode.count ? MIoT_PresetLabel() : NULL;
+	if (preset) {
+		snprintf(extra, sizeof(extra), ",\"preset\":\"%s\"}", preset);
+		MIoT_ExtendObject(state, sizeof(state), extra);
+	}
+	for (i = 0; i < fanSwitchCount; i++) {
+		miotProperty_t *p = &properties[fanSwitches[i].property];
+		if (!p->known)
+			return;
+		snprintf(extra, sizeof(extra), ",\"s%i\":%s}", p->channel, p->value ? "true" : "false");
+		MIoT_ExtendObject(state, sizeof(state), extra);
+	}
+	if (fanTimer) {
+		if (!properties[fanTimerProperties[0]].known || !properties[fanTimerProperties[1]].known)
+			return;
+		snprintf(extra, sizeof(extra), ",\"timer\":%i,\"remaining\":%i}", properties[fanTimerProperties[0]].value, properties[fanTimerProperties[1]].value);
+		MIoT_ExtendObject(state, sizeof(state), extra);
+	}
+	// Publish the current snapshot directly: reusable queue slots can reorder states.
+	if (MQTT_Publish(CFG_GetMQTTClientId(), "miot/fan/get", state, OBK_PUBLISH_FLAG_RETAIN) == OBK_PUBLISH_OK)
+		fanDirty = false;
+}
+
+static bool MIoT_IsFanSwitch(int property) {
+	int i;
+	for (i = 0; i < fanSwitchCount; i++)
+		if (fanSwitches[i].property == property)
+			return true;
+	return false;
+}
+
+// Letters, digits and inner underscores, which become spaces
+static bool MIoT_Label(const char *token, char *label, size_t size) {
+	size_t i, length = strlen(token);
+	if (!length || length >= size || token[0] == '_' || token[length - 1] == '_')
+		return false;
+	for (i = 0; i <= length; i++) {
+		if (token[i] && !isalnum((unsigned char)token[i]) && token[i] != '_')
+			return false;
+		label[i] = token[i];
+		if (label[i] == '_')
+			label[i] = ' ';
+	}
+	return true;
+}
+
+static commandResult_t MIoT_FanCommand(char **tokens, int count) {
+	int indices[4], i, j, channel;
+	miotProperty_t *speed, *angle;
+	int64_t options;
+	if (count == 1 && !strcmp(tokens[0], "off")) {
+		if (fanEnabled)
+			MIoT_ClearFan();
+		fanEnabled = false;
+		xSemaphoreTake(queueMutex, (portTickType)-1);
+		queueSpeedProperty = -1;
+		xSemaphoreGive(queueMutex);
+		return CMD_RES_OK;
+	}
+	if (count != 4)
+		return CMD_RES_BAD_ARGUMENT;
+	for (i = 0; i < 4; i++) {
+		indices[i] = -1;
+		if (!MIoT_Int(tokens[i], &channel))
+			return CMD_RES_BAD_ARGUMENT;
+		for (j = 0; j < propertyCount; j++)
+			if (properties[j].channel == channel && properties[j].writable)
+				indices[i] = j;
+		if (indices[i] < 0)
+			return CMD_RES_BAD_ARGUMENT;
+		for (j = 0; j < i; j++)
+			if (indices[i] == indices[j])
+				return CMD_RES_BAD_ARGUMENT;
+		if ((fanMode.count && indices[i] == fanMode.property) || (fanProfile.count && indices[i] == fanProfile.property))
+			return CMD_RES_BAD_ARGUMENT;
+		if (fanTimer && (indices[i] == fanTimerProperties[0] || indices[i] == fanTimerProperties[1]))
+			return CMD_RES_BAD_ARGUMENT;
+		if (MIoT_IsFanSwitch(indices[i]))
+			return CMD_RES_BAD_ARGUMENT;
+	}
+	speed = &properties[indices[1]];
+	angle = &properties[indices[3]];
+	options = ((int64_t)angle->max - angle->min) / angle->step + 1;
+	if (!properties[indices[0]].boolean || properties[indices[0]].step != 1 || !properties[indices[2]].boolean || properties[indices[2]].step != 1 || speed->boolean || speed->min < 1 || speed->max <= speed->min || speed->step != 1 || angle->boolean || options < 2 || options > 16)
+		return CMD_RES_BAD_ARGUMENT;
+	if (!MIoT_FanConfigFits(indices, &fanMode, &fanProfile, fanProfilesAt))
+		return CMD_RES_BAD_ARGUMENT;
+	if (!MIoT_CancelFanPublish(CFG_GetMQTTClientId(), "miot/fan/get"))
+		return CMD_RES_ERROR;
+	memcpy(fanProperties, indices, sizeof(indices));
+	fanEnabled = fanDirty = true;
+	xSemaphoreTake(queueMutex, (portTickType)-1);
+	queueSpeedProperty = indices[1];
+	xSemaphoreGive(queueMutex);
+	CMD_ExecuteCommand("scheduleHADiscovery 1", 0);
+	return CMD_RES_OK;
+}
+
+static commandResult_t MIoT_FanEnumCommand(char **tokens, int count) {
+	miotFanEnum_t candidate = {0}, *target, *other;
+	miotProperty_t *p;
+	int i, j, channel;
+	if (!fanEnabled || count < 3 || count > 6 || !MIoT_Int(tokens[1], &channel))
+		return CMD_RES_BAD_ARGUMENT;
+	if (!strcmp(tokens[0], "preset")) {
+		target = &fanMode;
+		other = &fanProfile;
+	} else if (!strcmp(tokens[0], "profile")) {
+		target = &fanProfile;
+		other = &fanMode;
+	} else
+		return CMD_RES_BAD_ARGUMENT;
+	candidate.property = -1;
+	for (i = 0; i < propertyCount; i++)
+		if (properties[i].channel == channel)
+			candidate.property = i;
+	if (candidate.property < 0)
+		return CMD_RES_BAD_ARGUMENT;
+	p = &properties[candidate.property];
+	candidate.count = count - 2;
+	if (!p->writable || p->boolean || p->step != 1 || (int64_t)p->max - p->min + 1 != candidate.count || (other->count && other->property == candidate.property))
+		return CMD_RES_BAD_ARGUMENT;
+	if (fanTimer && (candidate.property == fanTimerProperties[0] || candidate.property == fanTimerProperties[1]))
+		return CMD_RES_BAD_ARGUMENT;
+	for (i = 0; i < 4; i++)
+		if (fanProperties[i] == candidate.property)
+			return CMD_RES_BAD_ARGUMENT;
+	for (i = 0; i < candidate.count; i++) {
+		if (!MIoT_Label(tokens[i + 2], candidate.labels[i], sizeof(candidate.labels[i])))
+			return CMD_RES_BAD_ARGUMENT;
+		for (j = 0; j < i; j++)
+			if (!strcmp(candidate.labels[i], candidate.labels[j]))
+				return CMD_RES_BAD_ARGUMENT;
+	}
+	// Either list changing invalidates the merge;
+	// miotFanProfiles comes after both.
+	if (target == &fanMode && !MIoT_FanConfigFits(fanProperties, &candidate, &fanProfile, -1))
+		return CMD_RES_BAD_ARGUMENT;
+	// Under queueMutex, which miotFanPreset resolves labels under.
+	xSemaphoreTake(queueMutex, (portTickType)-1);
+	*target = candidate;
+	fanProfilesAt = -1;
+	xSemaphoreGive(queueMutex);
+	fanDirty = true;
+	CMD_ExecuteCommand("scheduleHADiscovery 1", 0);
+	return CMD_RES_OK;
+}
+
+static commandResult_t MIoT_FanTimerCommand(char **tokens, int count) {
+	int indices[2], i, j, channel;
+	if (!fanEnabled || count != 2)
+		return CMD_RES_BAD_ARGUMENT;
+	for (i = 0; i < 2; i++) {
+		if (!MIoT_Int(tokens[i], &channel))
+			return CMD_RES_BAD_ARGUMENT;
+		indices[i] = -1;
+		for (j = 0; j < propertyCount; j++)
+			if (properties[j].channel == channel)
+				indices[i] = j;
+		if (indices[i] < 0 || properties[indices[i]].boolean || properties[indices[i]].min != 0 || properties[indices[i]].max < 1 || properties[indices[i]].step != 1 || properties[indices[i]].writable != (i == 0))
+			return CMD_RES_BAD_ARGUMENT;
+		for (j = 0; j < 4; j++)
+			if (indices[i] == fanProperties[j])
+				return CMD_RES_BAD_ARGUMENT;
+		if ((fanMode.count && indices[i] == fanMode.property) || (fanProfile.count && indices[i] == fanProfile.property))
+			return CMD_RES_BAD_ARGUMENT;
+	}
+	if (indices[0] == indices[1] || properties[indices[0]].max != properties[indices[1]].max)
+		return CMD_RES_BAD_ARGUMENT;
+	memcpy(fanTimerProperties, indices, sizeof(indices));
+	fanTimer = fanDirty = true;
+	CMD_ExecuteCommand("scheduleHADiscovery 1", 0);
+	return CMD_RES_OK;
+}
+
+static commandResult_t MIoT_FanProfilesCommand(char **tokens, int count) {
+	char label[24];
+	int i, j, k;
+	if (!fanEnabled || !fanMode.count || !fanProfile.count || count != 1 || !MIoT_Label(tokens[0], label, sizeof(label)))
+		return CMD_RES_BAD_ARGUMENT;
+	for (i = 0; i < fanMode.count && strcmp(fanMode.labels[i], label) != 0; i++)
+		;
+	if (i == fanMode.count || !MIoT_FanConfigFits(fanProperties, &fanMode, &fanProfile, i))
+		return CMD_RES_BAD_ARGUMENT;
+	// Once merged, a profile named like another preset
+	// could not be told apart from it.
+	for (j = 0; j < fanProfile.count; j++)
+		for (k = 0; k < fanMode.count; k++)
+			if (k != i && !strcmp(fanProfile.labels[j], fanMode.labels[k]))
+				return CMD_RES_BAD_ARGUMENT;
+	xSemaphoreTake(queueMutex, (portTickType)-1);
+	fanProfilesAt = i;
+	xSemaphoreGive(queueMutex);
+	fanDirty = true;
+	CMD_ExecuteCommand("scheduleHADiscovery 1", 0);
+	return CMD_RES_OK;
+}
+
+static commandResult_t MIoT_FanSwitchCommand(char **tokens, int count) {
+	miotFanSwitch_t candidate;
+	miotProperty_t *p;
+	int i, slot, channel;
+	if (!fanEnabled || count != 2 || !MIoT_Int(tokens[0], &channel))
+		return CMD_RES_BAD_ARGUMENT;
+	candidate.property = -1;
+	for (i = 0; i < propertyCount; i++)
+		if (properties[i].channel == channel)
+			candidate.property = i;
+	if (candidate.property < 0 || !MIoT_Label(tokens[1], candidate.label, sizeof(candidate.label)))
+		return CMD_RES_BAD_ARGUMENT;
+	p = &properties[candidate.property];
+	if (!p->writable || !p->boolean)
+		return CMD_RES_BAD_ARGUMENT;
+	for (i = 0; i < 4; i++)
+		if (fanProperties[i] == candidate.property)
+			return CMD_RES_BAD_ARGUMENT;
+	// Binding a switch again relabels it,
+	// as the other bindings overwrite:
+	// miotFan off keeps them all.
+	for (slot = 0; slot < fanSwitchCount && fanSwitches[slot].property != candidate.property; slot++)
+		;
+	if (slot == MIOT_FAN_SWITCHES)
+		return CMD_RES_BAD_ARGUMENT;
+	if (slot == fanSwitchCount)
+		fanSwitchCount++;
+	fanSwitches[slot] = candidate;
+	fanDirty = true;
+	CMD_ExecuteCommand("scheduleHADiscovery 1", 0);
+	return CMD_RES_OK;
+}
+
+static void MIoT_FanProfileDiscovery(HassDeviceInfo *info) {
+	miotProperty_t *p = &properties[fanProfile.property];
+	cJSON *options;
+	char text[256], values[112] = "[";
+	int i;
+	options = cJSON_AddArrayToObject(info->root, "ops");
+	for (i = 0; i < fanProfile.count; i++) {
+		cJSON_AddItemToArray(options, cJSON_CreateString(fanProfile.labels[i]));
+		snprintf(values + strlen(values), sizeof(values) - strlen(values), "%s'%s'", i ? "," : "", fanProfile.labels[i]);
+	}
+	strcat_safe(values, "]", sizeof(values));
+	snprintf(text, sizeof(text), "%i %i {{ %s.index(value) + (%i) }}", p->siid, p->piid, values, p->min);
+	cJSON_AddStringToObject(info->root, "cmd_tpl", text);
+	snprintf(text, sizeof(text), "{{ %s[value_json.profile - (%i)] }}", values, p->min);
+	cJSON_AddStringToObject(info->root, "val_tpl", text);
+}
+
+static void MIoT_SendFanDiscovery(const char *topic, HassDeviceInfo *info) {
+	const char *json = hass_build_discovery_json(info);
+	// A serialization failure must not delete a previously retained entity.
+	if (json && *json)
+		MIoT_QueueFanDiscovery(topic, info->channel, json);
+}
+#endif
 
 static bool MIoT_IsCurrent(unsigned int generation) {
 	return running && sessionGeneration == generation && uartPort == UART_GetSelectedPortIndex() && uartGeneration == get_g_uart_init_counter();
@@ -146,6 +609,9 @@ static const char *MIoT_NetworkState(void) {
 
 static void MIoT_ResetSession(void) {
 	int i;
+#if ENABLE_HA_DISCOVERY && ENABLE_MQTT
+	fanPublishPending = false;
+#endif
 	if (queueMutex) {
 		xSemaphoreTake(queueMutex, (portTickType)-1);
 		queueHead = queueCount = 0;
@@ -183,6 +649,12 @@ static void MIoT_Apply(int index, int value) {
 	int previous = applyingChannel;
 	int previousValue = applyingValue;
 	unsigned int generation = sessionGeneration;
+#if ENABLE_HA_DISCOVERY && ENABLE_MQTT
+	// Polling rereads every property, so republish only changes,
+	// plus readbacks after a write, which settle HA's optimistic controls.
+	if (!p->known || p->value != value || p->written)
+		fanDirty = fanPublishPending = true;
+#endif
 	p->written = false;
 	p->known = true;
 	p->value = value;
@@ -204,12 +676,44 @@ static bool MIoT_WriteValid(int index, int value) {
 	return p->writable && value >= p->min && value <= p->max && ((int64_t)value - p->min) % p->step == 0;
 }
 
+// All or none, in one frame: a fan profile must not
+// land without the mode it belongs to.
+static bool MIoT_QueueWrites(const miotWrite_t *batch, int count, unsigned int generation) {
+	int i, slot;
+	bool accepted = false;
+	xSemaphoreTake(queueMutex, (portTickType)-1);
+	if (!queueAccepting || generation != sessionGeneration || count > MIOT_FRAME || queueCount + count > MIOT_QUEUE)
+		goto done;
+	for (i = 0; i < count; i++)
+		if (!MIoT_WriteValid(batch[i].property, batch[i].value))
+			goto done;
+	for (i = 0; i < count; i++, queueCount++) {
+		slot = (queueHead + queueCount) % MIOT_QUEUE;
+		writes[slot] = batch[i];
+		writes[slot].joined = i + 1 < count;
+	}
+	accepted = true;
+done:
+	xSemaphoreGive(queueMutex);
+	return accepted;
+}
+
 static bool MIoT_QueueWrite(int index, int value, unsigned int generation) {
 	int slot;
 	bool accepted = false;
 	xSemaphoreTake(queueMutex, (portTickType)-1);
 	if (!queueAccepting || generation != sessionGeneration || !MIoT_WriteValid(index, value))
 		goto done;
+	// Replace only consecutive unsent fan speeds. Other writes preserve ordering,
+	// especially power changes; the in-flight request and its readback stay intact.
+	if (index == queueSpeedProperty && queueCount) {
+		slot = (queueHead + queueCount - 1) % MIOT_QUEUE;
+		if (writes[slot].property == index) {
+			writes[slot].value = value;
+			accepted = true;
+			goto done;
+		}
+	}
 	if (queueCount == MIOT_QUEUE)
 		goto done;
 	slot = (queueHead + queueCount) % MIOT_QUEUE;
@@ -459,6 +963,186 @@ void MIoT_RunFrame(void) {
 		} else if (!dropping)
 			line[lineLength++] = (char)c;
 	}
+#if ENABLE_HA_DISCOVERY && ENABLE_MQTT
+	// Coalesce confirmed updates after draining UART;
+	// the slow tick retries failures.
+	if (fanPublishPending) {
+		fanPublishPending = false;
+		MIoT_PublishFanState();
+	}
+#endif
+}
+
+#if ENABLE_HA_DISCOVERY && ENABLE_MQTT
+static HassDeviceInfo *MIoT_BuildFanConfig(const int *indices, const miotFanEnum_t *mode, const miotFanEnum_t *profile, int profilesAt) {
+	HassDeviceInfo *info;
+	miotProperty_t *power, *speed, *oscillation;
+	char command[CGF_MQTT_CLIENT_ID_SIZE + 24], text[256];
+	power = &properties[indices[0]];
+	speed = &properties[indices[1]];
+	oscillation = &properties[indices[2]];
+	snprintf(command, sizeof(command), "cmnd/%s/miotSet", CFG_GetMQTTClientId());
+	info = hass_init_device_info(HASS_FAN, 0, "true", "false", 0, NULL);
+	if (!info)
+		return NULL;
+	cJSON_ReplaceItemInObject(info->root, "name", cJSON_CreateString("Fan"));
+	cJSON_AddStringToObject(info->root, "cmd_t", command);
+	snprintf(text, sizeof(text), "%i %i {{value}}", power->siid, power->piid);
+	cJSON_AddStringToObject(info->root, "cmd_tpl", text);
+	cJSON_AddStringToObject(info->root, "stat_t", "~/miot/fan/get");
+	cJSON_AddStringToObject(info->root, "stat_val_tpl", "{{ 'true' if value_json.power else 'false' }}");
+	cJSON_AddStringToObject(info->root, "pct_cmd_t", command);
+	snprintf(text, sizeof(text), "{%% if value|int < %i %%}%i %i false{%% else %%}%i %i {{value}}{%% endif %%}", speed->min, power->siid, power->piid, speed->siid, speed->piid);
+	cJSON_AddStringToObject(info->root, "pct_cmd_tpl", text);
+	cJSON_AddStringToObject(info->root, "pct_stat_t", "~/miot/fan/get");
+	snprintf(text, sizeof(text), "{{ value_json.speed if value_json.power else %i }}", speed->min - 1);
+	cJSON_AddStringToObject(info->root, "pct_val_tpl", text);
+	cJSON_AddNumberToObject(info->root, "spd_rng_min", speed->min);
+	cJSON_AddNumberToObject(info->root, "spd_rng_max", speed->max);
+	cJSON_AddStringToObject(info->root, "osc_cmd_t", command);
+	snprintf(text, sizeof(text), "%i %i {{value}}", oscillation->siid, oscillation->piid);
+	cJSON_AddStringToObject(info->root, "osc_cmd_tpl", text);
+	cJSON_AddStringToObject(info->root, "osc_stat_t", "~/miot/fan/get");
+	cJSON_AddStringToObject(info->root, "osc_val_tpl", "{{ 'true' if value_json.oscillation else 'false' }}");
+	cJSON_AddStringToObject(info->root, "pl_osc_on", "true");
+	cJSON_AddStringToObject(info->root, "pl_osc_off", "false");
+	if (mode->count) {
+		cJSON *options = cJSON_AddArrayToObject(info->root, "pr_modes");
+		int i, j;
+		for (i = 0; i < mode->count; i++) {
+			if (i != profilesAt) {
+				cJSON_AddItemToArray(options, cJSON_CreateString(mode->labels[i]));
+				continue;
+			}
+			for (j = 0; j < profile->count; j++)
+				cJSON_AddItemToArray(options, cJSON_CreateString(profile->labels[j]));
+		}
+		// The driver resolves labels itself: a profile goes out with its mode,
+		// and templates spelling that out would not fit the discovery JSON.
+		snprintf(command, sizeof(command), "cmnd/%s/miotFanPreset", CFG_GetMQTTClientId());
+		cJSON_AddStringToObject(info->root, "pr_mode_cmd_t", command);
+		cJSON_AddStringToObject(info->root, "pr_mode_stat_t", "~/miot/fan/get");
+		cJSON_AddStringToObject(info->root, "pr_mode_val_tpl", "{{ value_json.preset }}");
+	}
+	cJSON_AddBoolToObject(info->root, "ret", false);
+	return info;
+}
+
+static bool MIoT_FanConfigFits(const int *indices, const miotFanEnum_t *mode, const miotFanEnum_t *profile, int profilesAt) {
+	HassDeviceInfo *info = MIoT_BuildFanConfig(indices, mode, profile, profilesAt);
+	bool fits;
+	if (!info)
+		return false;
+	fits = cJSON_PrintPreallocated(info->root, info->json, HASS_JSON_SIZE, 0);
+	hass_free_device_info(info);
+	return fits;
+}
+#endif
+
+void MIoT_OnHassDiscovery(const char *topic) {
+#if ENABLE_HA_DISCOVERY && ENABLE_MQTT
+	HassDeviceInfo *info;
+	miotProperty_t *angle;
+	char command[CGF_MQTT_CLIENT_ID_SIZE + 24], text[256];
+	int i, optionCount;
+	cJSON *options;
+	if (!fanEnabled || !MIoT_IsCurrent(sessionGeneration) || strlen(topic) >= sizeof(fanDiscoveryTopic))
+		return;
+	strcpy_safe(fanDiscoveryTopic, topic, sizeof(fanDiscoveryTopic));
+	angle = &properties[fanProperties[3]];
+	snprintf(command, sizeof(command), "cmnd/%s/miotSet", CFG_GetMQTTClientId());
+	info = MIoT_BuildFanConfig(fanProperties, &fanMode, &fanProfile, fanProfilesAt);
+	if (!info)
+		return;
+	MIoT_SendFanDiscovery(topic, info);
+	hass_free_device_info(info);
+	info = hass_init_device_info(HASS_SELECT, 0, NULL, NULL, 0, "fan");
+	if (!info)
+		return;
+	snprintf(info->channel, sizeof(info->channel), "select/%s/config", info->unique_id);
+	cJSON_ReplaceItemInObject(info->root, "name", cJSON_CreateString("Swing angle"));
+	cJSON_AddStringToObject(info->root, "cmd_t", command);
+	snprintf(text, sizeof(text), "%i %i {{value}}", angle->siid, angle->piid);
+	cJSON_AddStringToObject(info->root, "cmd_tpl", text);
+	cJSON_AddStringToObject(info->root, "stat_t", "~/miot/fan/get");
+	cJSON_AddStringToObject(info->root, "val_tpl", "{{ value_json.angle }}");
+	cJSON_AddBoolToObject(info->root, "ret", false);
+	options = cJSON_AddArrayToObject(info->root, "ops");
+	optionCount = (int)(((int64_t)angle->max - angle->min) / angle->step + 1);
+	for (i = 0; i < optionCount; i++) {
+		snprintf(text, sizeof(text), "%i", (int)((int64_t)angle->min + (int64_t)i * angle->step));
+		cJSON_AddItemToArray(options, cJSON_CreateString(text));
+	}
+	MIoT_SendFanDiscovery(topic, info);
+	hass_free_device_info(info);
+	if (fanProfile.count) {
+		info = hass_init_device_info(HASS_SELECT, 0, NULL, NULL, 0, "pr");
+		if (!info)
+			return;
+		snprintf(info->channel, sizeof(info->channel), "select/%s/config", info->unique_id);
+		if (fanProfilesAt >= 0) {
+			// listed among the presets instead;
+			// a retained select from before would linger in HA
+			MIoT_QueueFanDiscovery(topic, info->channel, "");
+		} else {
+			cJSON_ReplaceItemInObject(info->root, "name", cJSON_CreateString("Natural wind profile"));
+			cJSON_AddStringToObject(info->root, "cmd_t", command);
+			cJSON_AddStringToObject(info->root, "stat_t", "~/miot/fan/get");
+			cJSON_AddBoolToObject(info->root, "ret", false);
+			MIoT_FanProfileDiscovery(info);
+			MIoT_SendFanDiscovery(topic, info);
+		}
+		hass_free_device_info(info);
+	}
+	for (i = 0; i < fanSwitchCount; i++) {
+		miotProperty_t *p = &properties[fanSwitches[i].property];
+		info = hass_init_device_info(RELAY, p->channel, "true", "false", 0, NULL);
+		if (!info)
+			return;
+		cJSON_ReplaceItemInObject(info->root, "name", cJSON_CreateString(fanSwitches[i].label));
+		cJSON_AddStringToObject(info->root, "cmd_t", command);
+		snprintf(text, sizeof(text), "%i %i {{value}}", p->siid, p->piid);
+		cJSON_AddStringToObject(info->root, "cmd_tpl", text);
+		cJSON_AddStringToObject(info->root, "stat_t", "~/miot/fan/get");
+		snprintf(text, sizeof(text), "{{ 'true' if value_json.s%i else 'false' }}", p->channel);
+		cJSON_AddStringToObject(info->root, "val_tpl", text);
+		cJSON_AddStringToObject(info->root, "entity_category", "config");
+		cJSON_AddBoolToObject(info->root, "ret", false);
+		MIoT_SendFanDiscovery(topic, info);
+		hass_free_device_info(info);
+	}
+	if (fanTimer) {
+		for (i = 0; i < 2; i++) {
+			info = hass_init_device_info(i ? CUSTOM_SENSOR : HASS_PERCENT, 0, NULL, NULL, 0, i ? "r" : "t");
+			if (!info)
+				return;
+			if (i)
+				snprintf(info->channel, sizeof(info->channel), "sensor/%s/config", info->unique_id);
+			cJSON_ReplaceItemInObject(info->root, "name", cJSON_CreateString(i ? "Auto off remaining" : "Auto off timer"));
+			cJSON_AddStringToObject(info->root, "stat_t", "~/miot/fan/get");
+			cJSON_AddStringToObject(info->root, "val_tpl", i ? "{{ value_json.remaining }}" : "{{ value_json.timer }}");
+			cJSON_AddStringToObject(info->root, "unit_of_meas", "min");
+			cJSON_AddStringToObject(info->root, "ic", "mdi:timer-outline");
+			if (!i) {
+				miotProperty_t *duration = &properties[fanTimerProperties[0]];
+				cJSON_AddStringToObject(info->root, "cmd_t", command);
+				snprintf(text, sizeof(text), "%i %i {{value}}", duration->siid, duration->piid);
+				cJSON_AddStringToObject(info->root, "cmd_tpl", text);
+				cJSON_AddNumberToObject(info->root, "min", 0);
+				cJSON_AddNumberToObject(info->root, "max", duration->max);
+				cJSON_AddNumberToObject(info->root, "step", 1);
+				cJSON_AddStringToObject(info->root, "mode", "box");
+				cJSON_AddBoolToObject(info->root, "ret", false);
+			} else
+				cJSON_AddStringToObject(info->root, "dev_cla", "duration");
+			MIoT_SendFanDiscovery(topic, info);
+			hass_free_device_info(info);
+		}
+	}
+	fanDirty = true;
+#else
+	(void)topic;
+#endif
 }
 
 void MIoT_RunEverySecond(void) {
@@ -473,6 +1157,13 @@ void MIoT_RunEverySecond(void) {
 		pollSeconds = 0;
 		MIoT_ReadAll();
 	}
+#if ENABLE_HA_DISCOVERY && ENABLE_MQTT
+	if (MQTT_IsReady() && !fanMqttReady && fanEnabled)
+		CMD_ExecuteCommand("scheduleHADiscovery 1", 0);
+	fanMqttReady = MQTT_IsReady();
+	MIoT_SendOutbox();
+	MIoT_PublishFanState();
+#endif
 }
 
 void MIoT_OnChannelChanged(int channel, int value) {
@@ -502,6 +1193,36 @@ void MIoT_OnChannelChanged(int channel, int value) {
 	}
 }
 
+#if ENABLE_HA_DISCOVERY && ENABLE_MQTT
+// label is the raw payload HA sends, spaces included
+static commandResult_t MIoT_FanPresetCommand(const char *label, unsigned int generation) {
+	miotWrite_t batch[MIOT_FRAME];
+	int i, j, count = 0;
+	// Not the driver mutex: clock events and change handlers run commands while holding it.
+	xSemaphoreTake(queueMutex, (portTickType)-1);
+	for (i = 0; fanEnabled && i < fanMode.count && !count; i++) {
+		batch[0].property = fanMode.property;
+		batch[0].value = properties[fanMode.property].min + i;
+		if (i != fanProfilesAt) {
+			if (!strcmp(label, fanMode.labels[i]))
+				count = 1;
+			continue;
+		}
+		for (j = 0; j < fanProfile.count && !count; j++) {
+			if (strcmp(label, fanProfile.labels[j]) != 0)
+				continue;
+			batch[1].property = fanProfile.property;
+			batch[1].value = properties[fanProfile.property].min + j;
+			count = 2;
+		}
+	}
+	xSemaphoreGive(queueMutex);
+	if (!count)
+		return CMD_RES_BAD_ARGUMENT;
+	return MIoT_QueueWrites(batch, count, generation) ? CMD_RES_OK : CMD_RES_ERROR;
+}
+#endif
+
 static commandResult_t MIoT_Command(const void *context, const char *cmd, const char *args, int flags) {
 	char buffer[192], *tokens[9];
 	int count, siid, piid, index, value;
@@ -510,8 +1231,34 @@ static commandResult_t MIoT_Command(const void *context, const char *cmd, const 
 	(void)flags;
 	if (!MIoT_IsCurrent(generation) || strlen(args) >= sizeof(buffer))
 		return CMD_RES_BAD_ARGUMENT;
+#if ENABLE_HA_DISCOVERY && ENABLE_MQTT
+	if (!stricmp(cmd, "miotFanPreset"))
+		return MIoT_FanPresetCommand(args, generation);
+#endif
 	strcpy_safe(buffer, args, sizeof(buffer));
 	count = MIoT_Tokenize(buffer, tokens, 9);
+#if ENABLE_HA_DISCOVERY && ENABLE_MQTT
+	if (!stricmp(cmd, "miotFan") || !stricmp(cmd, "miotFanEnum") || !stricmp(cmd, "miotFanTimer") || !stricmp(cmd, "miotFanProfiles") || !stricmp(cmd, "miotFanSwitch")) {
+		commandResult_t result;
+		// A reentrant call times out instead of racing discovery, state publication or stop.
+		if (!DRV_Mutex_Take(100))
+			return CMD_RES_ERROR;
+		if (!MIoT_IsCurrent(generation))
+			result = CMD_RES_ERROR;
+		else if (!stricmp(cmd, "miotFan"))
+			result = MIoT_FanCommand(tokens, count);
+		else if (!stricmp(cmd, "miotFanEnum"))
+			result = MIoT_FanEnumCommand(tokens, count);
+		else if (!stricmp(cmd, "miotFanProfiles"))
+			result = MIoT_FanProfilesCommand(tokens, count);
+		else if (!stricmp(cmd, "miotFanSwitch"))
+			result = MIoT_FanSwitchCommand(tokens, count);
+		else
+			result = MIoT_FanTimerCommand(tokens, count);
+		DRV_Mutex_Free();
+		return result;
+	}
+#endif
 	if (!stricmp(cmd, "miotAllowNetworkReset")) {
 		if (count != 1 || !MIoT_Int(tokens[0], &value) || (value != 0 && value != 1))
 			return CMD_RES_BAD_ARGUMENT;
@@ -580,6 +1327,7 @@ void MIoT_Init(void) {
 	}
 	xSemaphoreTake(queueMutex, (portTickType)-1);
 	queueAccepting = false;
+	queueSpeedProperty = -1;
 	sessionGeneration++;
 	xSemaphoreGive(queueMutex);
 	propertyCount = 0;
@@ -588,6 +1336,14 @@ void MIoT_Init(void) {
 	allowNetworkReset = networkResetRequested = false;
 	applyingChannel = -1;
 	pollSeconds = 0;
+#if ENABLE_HA_DISCOVERY && ENABLE_MQTT
+	fanEnabled = fanDirty = fanMqttReady = false;
+	fanMode.count = fanProfile.count = 0;
+	fanProfilesAt = -1;
+	fanSwitchCount = 0;
+	fanTimer = false;
+	strcpy(fanDiscoveryTopic, "homeassistant");
+#endif
 	MIoT_ResetSession();
 	UART_InitReceiveRingBuffer(2048);
 	uartPort = UART_GetSelectedPortIndex();
@@ -616,6 +1372,32 @@ void MIoT_Init(void) {
 	//cmddetail:"descr":"Allow MCU restore requests to clear both Wi-Fi networks and reboot into setup. Disabled on driver start; other configuration is preserved.",
 	//cmddetail:"fn":"MIoT_Command","file":"driver/drv_miot.c","requires":"MIoT","examples":"miotAllowNetworkReset 1"}
 	CMD_RegisterCommand("miotAllowNetworkReset", MIoT_Command, NULL);
+#if ENABLE_HA_DISCOVERY && ENABLE_MQTT
+	//cmddetail:{"name":"miotFan","args":"PowerChannel SpeedChannel OscillationChannel AngleChannel|off",
+	//cmddetail:"descr":"Bind existing writable MIoT mappings to an MQTT fan and swing-angle select. Speed must start at 1 or higher and use a step of 1; angle permits 2 to 16 options. off removes discovery.",
+	//cmddetail:"fn":"MIoT_Command","file":"driver/drv_miot.c","requires":"MIoT","examples":"miotFan 1 2 3 4"}
+	CMD_RegisterCommand("miotFan", MIoT_Command, NULL);
+	//cmddetail:{"name":"miotFanEnum","args":"preset|profile Channel Label...",
+	//cmddetail:"descr":"Add up to four named integer options to the fan's preset mode or profile select. Use underscores for spaces; labels follow the mapped range in order. See docs/MIoT.md.",
+	//cmddetail:"fn":"MIoT_Command","file":"driver/drv_miot.c","requires":"MIoT","examples":"miotFanEnum preset 5 Direct Natural Sleep"}
+	CMD_RegisterCommand("miotFanEnum", MIoT_Command, NULL);
+	//cmddetail:{"name":"miotFanTimer","args":"DurationChannel RemainingChannel",
+	//cmddetail:"descr":"Add a minute-based auto-off number and remaining-time sensor to the fan. Duration must be writable, remaining read-only, with matching integer ranges from zero and unit steps. Zero cancels. See docs/MIoT.md.",
+	//cmddetail:"fn":"MIoT_Command","file":"driver/drv_miot.c","requires":"MIoT","examples":"miotFanTimer 7 8"}
+	CMD_RegisterCommand("miotFanTimer", MIoT_Command, NULL);
+	//cmddetail:{"name":"miotFanProfiles","args":"PresetLabel",
+	//cmddetail:"descr":"List the profile labels among the fan's preset modes in place of PresetLabel, replacing the profile select. Choosing one writes that mode and the profile in one request. Run after both miotFanEnum lines. See docs/MIoT.md.",
+	//cmddetail:"fn":"MIoT_Command","file":"driver/drv_miot.c","requires":"MIoT","examples":"miotFanProfiles Natural"}
+	CMD_RegisterCommand("miotFanProfiles", MIoT_Command, NULL);
+	//cmddetail:{"name":"miotFanSwitch","args":"Channel Label",
+	//cmddetail:"descr":"Add a writable boolean mapping to the fan's device as a configuration switch, up to four. Use underscores for spaces. See docs/MIoT.md.",
+	//cmddetail:"fn":"MIoT_Command","file":"driver/drv_miot.c","requires":"MIoT","examples":"miotFanSwitch 9 Child_lock"}
+	CMD_RegisterCommand("miotFanSwitch", MIoT_Command, NULL);
+	//cmddetail:{"name":"miotFanPreset","args":"Label",
+	//cmddetail:"descr":"Select a fan preset by its label, spaces included, as Home Assistant sends it.",
+	//cmddetail:"fn":"MIoT_Command","file":"driver/drv_miot.c","requires":"MIoT","examples":"miotFanPreset Terraced Field"}
+	CMD_RegisterCommand("miotFanPreset", MIoT_Command, NULL);
+#endif
 	// clang-format on
 }
 
@@ -623,9 +1405,16 @@ void MIoT_Stop(void) {
 	if (queueMutex)
 		xSemaphoreTake(queueMutex, (portTickType)-1);
 	queueAccepting = running = false;
+	queueSpeedProperty = -1;
 	sessionGeneration++;
 	if (queueMutex)
 		xSemaphoreGive(queueMutex);
+#if ENABLE_HA_DISCOVERY && ENABLE_MQTT
+	if (fanEnabled)
+		MIoT_ClearFan();
+	fanEnabled = false;
+	MIoT_HandOffOutbox();
+#endif
 	MIoT_ResetSession();
 	propertyCount = 0;
 	lineLength = 0;
