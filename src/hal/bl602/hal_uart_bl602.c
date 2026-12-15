@@ -11,6 +11,8 @@
 #include <device/vfs_uart.h>
 #include <bl_uart.h>
 #include <bl602_uart.h>
+#include <bl602_glb.h>
+#include <bl_gpio.h>
 #include <aos/yloop.h>
 
 //int g_fd;
@@ -66,10 +68,53 @@ void HAL_UART_SendByte(byte b)
 	//bl_uart_data_send(g_id, b);
 }
 
+#define BL602_LAST_GPIO 22
+
+static void BL602_MovePinsOfUART(int port, int tx, int rx)
+{
+	// TX and RX that the SDK's device tree assigns at boot
+	static const uint8_t bootPins[2][2] = { { 16, 7 }, { 4, 3 } };
+	GLB_GPIO_Cfg_Type cfg;
+	int i;
+
+	// GPIOs eight apart share one UART signal
+	if(tx < 0 || rx < 0 || tx > BL602_LAST_GPIO || rx > BL602_LAST_GPIO || tx % 8 == rx % 8)
+	{
+		addLogAdv(LOG_ERROR, LOG_FEATURE_DRV, "UART pins TX %i RX %i not usable", tx, rx);
+		return;
+	}
+	// A boot pin left connected could drive or feed the signal of a new pin.
+	for(i = 0; i < 2; i++)
+	{
+		int pin = bootPins[port][i];
+		if(pin == tx || pin == rx)
+			continue;
+		// CTS is ignored without flow control
+		GLB_UART_Fun_Sel(pin % 8, port ? GLB_UART_SIG_FUN_UART1_CTS : GLB_UART_SIG_FUN_UART0_CTS);
+		if(PIN_GetPinRoleForPinIndex(pin) == IOR_None)
+			bl_gpio_enable_input(pin, 1, 0);
+	}
+	GLB_UART_Fun_Sel(tx % 8, port ? GLB_UART_SIG_FUN_UART1_TXD : GLB_UART_SIG_FUN_UART0_TXD);
+	GLB_UART_Fun_Sel(rx % 8, port ? GLB_UART_SIG_FUN_UART1_RXD : GLB_UART_SIG_FUN_UART0_RXD);
+
+	cfg.drive = 1;
+	cfg.smtCtrl = 1;
+	cfg.gpioFun = GPIO_FUN_UART;
+	cfg.gpioMode = GPIO_MODE_AF;
+	cfg.pullType = GPIO_PULL_UP;
+	cfg.gpioPin = rx;
+	GLB_GPIO_Init(&cfg);
+	cfg.gpioPin = tx;
+	GLB_GPIO_Init(&cfg);
+}
+
 int HAL_UART_Init(int baud, int parity, bool hwflowc, int txOverride, int rxOverride)
 {
+	static int port;
+
 	if(fd_console < 0)
 	{
+		port = CFG_HasFlag(OBK_FLAG_USE_SECONDARY_UART) ? 1 : 0;
 		//uint8_t tx_pin = 16;
 		//uint8_t rx_pin = 7;
 		//bl_uart_init(g_id, tx_pin, rx_pin, 0, 0, baud);
@@ -81,7 +126,7 @@ int HAL_UART_Init(int baud, int parity, bool hwflowc, int txOverride, int rxOver
 		// Info: serial 1: RX_pin=3 TX_pin=4
 		// dev-Board: IO3=Pin 7 	IO4=Pin 26
 
-		if(CFG_HasFlag(OBK_FLAG_USE_SECONDARY_UART))
+		if(port)
 		{
 			fd_console = aos_open("/dev/ttyS1", 0);
 		}
@@ -99,6 +144,11 @@ int HAL_UART_Init(int baud, int parity, bool hwflowc, int txOverride, int rxOver
 		{
 			addLogAdv(LOG_INFO, LOG_FEATURE_ENERGYMETER, "UART init failed");
 		}
+	}
+	// A lone override keeps the boot pins, as it always has.
+	if(fd_console >= 0 && txOverride >= 0 && rxOverride >= 0)
+	{
+		BL602_MovePinsOfUART(port, txOverride, rxOverride);
 	}
 	return 1;
 }
