@@ -13,6 +13,8 @@ void UART_ConsumeBytes(int idx);
 void UART_AppendByteToReceiveRingBuffer(int rc);
 void UART_SendByte(byte b);
 int UART_InitUART(int baud, int parity, bool hwflowc);
+// -1 keeps the platform's default pin; not every platform supports other pins
+int UART_InitUARTPins(int baud, int parity, bool hwflowc, int txPin, int rxPin);
 void UART_AddCommands();
 void UART_RunEverySecond();
 
