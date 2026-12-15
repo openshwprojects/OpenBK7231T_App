@@ -17,6 +17,7 @@
 #include "../devicegroups/deviceGroups_public.h"
 #include "../mqtt/new_mqtt.h"
 #include "hass.h"
+#include "http_wifisetup.h"
 #include "../cJSON/cJSON.h"
 #include <time.h>
 #include "../driver/drv_ntp.h"
@@ -107,6 +108,11 @@ unsigned char hexbyte(const char* hex) {
 }
 
 int http_fn_empty_url(http_request_t* request) {
+#if ENABLE_WIFI_SETUP
+	if (WiFiSetupPage_RedirectUnconfigured(request)) {
+		return 0;
+	}
+#endif
 	poststr(request, "HTTP/1.1 302 OK\nLocation: /index\nConnection: close\n\n");
 	poststr(request, NULL);
 	return 0;

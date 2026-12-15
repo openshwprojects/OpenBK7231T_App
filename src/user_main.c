@@ -29,6 +29,8 @@
 #include "logging/logging.h"
 #include "httpserver/http_tcp_server.h"
 #include "httpserver/rest_interface.h"
+#include "httpserver/http_wifisetup.h"
+#include "httpserver/captive_dns.h"
 #include "mqtt/new_mqtt.h"
 #include "hal/hal_ota.h"
 
@@ -1134,6 +1136,7 @@ void Main_OnEverySecond()
 #endif
 #if ENABLE_WIFI_SETUP
 	Main_RunWiFiTrial();
+	WiFiSetupPage_RunEverySecond();
 #endif
 	if (g_openAP)
 	{
@@ -1155,8 +1158,16 @@ void Main_OnEverySecond()
 			HAL_StopWiFiStation();
 			g_bHasWiFiConnected = 0;
 #endif
-			HAL_SetupWiFiOpenAccessPoint(DeviceInfo_GetSetupAPName());
 			g_bOpenAccessPointMode = 1;
+#if ENABLE_WIFI_SETUP
+			// Before the access point: BL602's SDK then binds its own DNS server
+			// to a free port 53, answering every name with 192.168.169.1.
+			CaptiveDNS_Start();
+#endif
+			HAL_SetupWiFiOpenAccessPoint(DeviceInfo_GetSetupAPName());
+#if ENABLE_WIFI_SETUP
+			WiFiSetupPage_OnAccessPointOpen();
+#endif
 		}
 	}
 
@@ -1319,6 +1330,9 @@ void QuickTick(void* param)
 	NewTuyaMCUSimulator_RunQuickTick(g_deltaTimeMS);
 #endif
 	CMD_RunUartCmndIfRequired();
+#if ENABLE_WIFI_SETUP
+	CaptiveDNS_RunQuickTick();
+#endif
 
 	// process received messages here..
 #if ENABLE_MQTT
@@ -1679,6 +1693,8 @@ void Main_Init_Before_Delay()
 	LFSAddCmds();
 #endif
 #if ENABLE_WIFI_SETUP
+	// safe mode opens the access point too
+	WiFiSetupPage_Init();
 	// before the HTTP server can hand posts to Main_TryWiFi
 	if (!g_wifiTrialMutex) {
 		g_wifiTrialMutex = xSemaphoreCreateMutex();

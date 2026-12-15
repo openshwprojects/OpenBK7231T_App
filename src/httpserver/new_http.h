@@ -24,6 +24,7 @@ extern const char* htmlPinRoleNames[];
 extern const char* g_build_str;
 
 extern const char htmlHeadStyle[];
+extern const char htmlBodyEnd[];
 extern const char pageScript[];
 extern const char ha_discovery_script[];
 

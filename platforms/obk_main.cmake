@@ -34,10 +34,12 @@ set(OBKM_SRC
 	${OBK_SRCS}hal/generic/hal_pins_generic.c
 	${OBK_SRCS}hal/generic/hal_wifi_generic.c
 	${OBK_SRCS}hal/generic/hal_uart_generic.c
+	${OBK_SRCS}httpserver/captive_dns.c
 	${OBK_SRCS}httpserver/hass.c
 	${OBK_SRCS}httpserver/http_basic_auth.c
 	${OBK_SRCS}httpserver/http_fns.c
 	${OBK_SRCS}httpserver/http_tcp_server.c
+	${OBK_SRCS}httpserver/http_wifisetup.c
 	${OBK_SRCS}httpserver/new_tcp_server.c
 	${OBK_SRCS}httpserver/json_interface.c
 	${OBK_SRCS}httpserver/new_http.c

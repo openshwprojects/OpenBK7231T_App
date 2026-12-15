@@ -56,6 +56,8 @@ void SelfTest_Failed(const char *file, const char *function, int line, const cha
 #define SELFTEST_ASSERT_HTML_REPLY(expected) SELFTEST_ASSERT((strcmp(Test_GetLastHTMLReply(), expected) == 0));
 #define SELFTEST_ASSERT_HTML_REPLY_CONTAINS(expected) SELFTEST_ASSERT((strstr(Test_GetLastHTMLReply(), expected)));
 #define SELFTEST_ASSERT_HTML_REPLY_NOT_CONTAINS(expected) SELFTEST_ASSERT(!(strstr(Test_GetLastHTMLReply(), expected)));
+#define SELFTEST_ASSERT_HTTP_RESPONSE_CONTAINS(expected) SELFTEST_ASSERT((strstr(Test_GetLastHTTPResponse(), expected)));
+#define SELFTEST_ASSERT_HTTP_RESPONSE_NOT_CONTAINS(expected) SELFTEST_ASSERT(!(strstr(Test_GetLastHTTPResponse(), expected)));
 #define SELFTEST_ASSERT_HAD_MQTT_PUBLISH_STR(topic, value, bRetain) SELFTEST_ASSERT(SIM_CheckMQTTHistoryForString(topic, value, bRetain));
 #define SELFTEST_ASSERT_HAD_MQTT_PUBLISH_FLOAT(topic, value, bRetain) SELFTEST_ASSERT(SIM_CheckMQTTHistoryForFloat(topic, value, bRetain));
 #define SELFTEST_ASSERT_FLAG(flag, value) SELFTEST_ASSERT(CFG_HasFlag(flag) == value);
@@ -86,6 +88,8 @@ void Test_Commands_Channels();
 void Test_LEDDriver();
 void Test_TuyaMCU_Basic();
 void Test_WiFiSetup(void);
+void Test_WiFiSetupPage(void);
+void Test_CaptiveDNS(void);
 void Test_TuyaMCU_Calib();
 void Test_TuyaMCU_Boolean();
 void Test_TuyaMCU_DP22();
@@ -158,10 +162,14 @@ void Test_Pins();
 
 void Test_GetJSONValue_Setup(const char *text);
 void Test_FakeHTTPClientPacket_GET(const char *tg);
+void Test_FakeHTTPClientPacket_GET_Host(const char *tg, const char *host);
 void Test_FakeHTTPClientPacket_POST(const char *tg, const char *data);
 void Test_FakeHTTPClientPacket_POST_withJSONReply(const char *tg, const char *data);
 void Test_FakeHTTPClientPacket_JSON(const char *tg);
 const char *Test_GetLastHTMLReply();
+// status line and headers included
+const char *Test_GetLastHTTPResponse();
+bool Test_LastHTTPRequestContains(const char *text);
 const char *Test_QueryHTMLReply(const char *url);
 
 bool SIM_HasHTTPTemperature();
