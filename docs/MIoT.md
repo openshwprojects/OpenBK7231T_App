@@ -27,6 +27,14 @@ defaults to one and constrains outgoing values relative to `Min`. Boolean mappin
 require bounds zero and one. Property identifiers and channels must be unique.
 Mappings are recreated by the startup script after reboot.
 
+The [Xiaomi tower fan p45 preset](autoexecs/Xiaomi-Smart-Tower-Fan-2-p45.bat)
+selects the secondary UART on GPIO21 and GPIO20, maps the fan controls, and
+enables Home Assistant discovery. Its `DeviceInfo` lines name the fan's setup
+network and tell Home Assistant the device's name, maker, and model; they are not
+saved, and the long device name stays Home Assistant's identifier. Copy its
+contents into the device's LittleFS `autoexec.bat`; this is OpenBeken's startup
+command format. The pins come from a passive capture of the board.
+
 Use channel commands or `miotSet SIID PIID Value` to request a write. `miotSet`
 requires literal `true` or `false` for a boolean; channel writes use zero or one.
 `miotRead SIID PIID` requests a fresh read and `miotPoll` refreshes every mapping.
@@ -74,23 +82,29 @@ miotFanSwitch Channel Label
 Enum bindings accept up to four distinct labels, ordered from the mapped integer
 minimum to maximum with unit steps. Use underscores for spaces in labels. Presets
 appear on the fan entity, alongside speed and oscillation; a profile is an associated
-select. Each binding must use distinct mappings.
+select. Each binding must use distinct mappings. The p45 preset provides Direct,
+Natural, and Sleep modes and four natural-wind profiles. The profile mapping also
+represents stepped speed in Direct mode; use it with the appropriate operating mode.
 
 `miotFanProfiles` lists the profile labels among the presets in place of one preset
 label, and withdraws the profile select. Choosing a profile writes that preset's
 mode and the profile in one request, so the MCU applies and acknowledges them
 together. Run it after both enum bindings; changing either list undoes it. It
-refuses a profile label that matches another preset's. Home
+refuses a profile label that matches another preset's. The p45 preset lists
+Direct, Lakeside, Campsite, Orchard, Terraced Field, and Sleep this way. Home
 Assistant sends preset labels to `miotFanPreset Label`, which accepts the labels
 as listed, spaces included.
 
 `miotFanSwitch` adds up to four writable boolean mappings to the device as
 configuration switches, which Home Assistant lists under the device's
-configuration rather than on dashboards.
+configuration rather than on dashboards. The p45 preset binds the indicator light,
+beeper, and child lock this way.
 
 Timer bindings require matching integer ranges starting at zero, with unit steps.
 Duration is writable and remaining time is read-only, both in minutes. Setting the
-timer requests the MCU's countdown; zero cancels it. Writes while powered off may be
+timer requests the MCU's countdown; zero cancels it. The p45 preset writes duration
+directly. Its separate delay-enable property is unnecessary and would overwrite
+the requested duration with a one-hour preset. Writes while powered off may be
 acknowledged without changing the MCU; readback remains authoritative.
 
 Home Assistant's standard fan popup exposes presets and oscillation. Angle, a
