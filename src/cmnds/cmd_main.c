@@ -744,6 +744,18 @@ static commandResult_t CMD_OpenAP(const void* context, const char* cmd, const ch
 
 	return CMD_RES_OK;
 }
+#if ENABLE_WIFI_SETUP
+static commandResult_t CMD_TryWiFi(const void* context, const char* cmd, const char* args, int cmdFlags) {
+	Tokenizer_TokenizeString(args, TOKENIZER_ALLOW_QUOTES | TOKENIZER_DONT_EXPAND);
+	if (Tokenizer_CheckArgsCountAndPrintWarning(cmd, 1)) {
+		return CMD_RES_NOT_ENOUGH_ARGUMENTS;
+	}
+	if (!Main_TryWiFi(Tokenizer_GetArg(0), Tokenizer_GetArgsCount() > 1 ? Tokenizer_GetArg(1) : "")) {
+		return CMD_RES_ERROR;
+	}
+	return CMD_RES_OK;
+}
+#endif
 static commandResult_t CMD_SafeMode(const void* context, const char* cmd, const char* args, int cmdFlags) {
 	int i;
 	int startSaveModeIn;
@@ -1201,6 +1213,14 @@ void CMD_Init_Early() {
 	//cmddetail:"fn":"CMD_OpenAP","file":"cmnds/cmd_main.c","requires":"",
 	//cmddetail:"examples":""}
 	CMD_RegisterCommand("OpenAP", CMD_OpenAP, NULL);
+#if ENABLE_WIFI_SETUP
+	//cmddetail:{"name":"TryWiFi","args":"[SSID][OptionalPassword]",
+	//cmddetail:"descr":"From the open Access Point: takes it down and tries the network; success saves it, failure reopens the Access Point after 30 seconds. Quote names with spaces.",
+	//cmddetail:"fn":"CMD_TryWiFi","file":"cmnds/cmd_main.c","requires":"",
+	//cmddetail:"examples":"TryWiFi \"Home Network\" secret"}
+	CMD_RegisterCommand("TryWiFi", CMD_TryWiFi, NULL);
+	CMD_MarkSensitive("TryWiFi");
+#endif
 	//cmddetail:{"name":"DSEdge","args":"[edgeCode][optionalPinIndex]",
 	//cmddetail:"descr":"DeepSleep (PinDeepSleep) wake configuration command. 0 means always wake up on rising edge, 1 means on falling, 2 means if state is high, use falling edge, if low, use rising. Default is 2. Second argument is optional and allows to set per-pin DSEdge instead of setting it for all pins.",
 	//cmddetail:"fn":"CMD_DeepSleep_SetEdge","file":"cmnds/cmd_main.c","requires":"",

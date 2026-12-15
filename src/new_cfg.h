@@ -23,6 +23,7 @@ const char *CFG_GetWiFiSSID();
 const char *CFG_GetWiFiPass();
 const char *CFG_GetWiFiSSID2();
 const char *CFG_GetWiFiPass2();
+bool CFG_HasWiFiNetwork(void);
 int CFG_SetWiFiSSID(const char *s);
 int CFG_SetWiFiPass(const char *s);
 int CFG_SetWiFiSSID2(const char *s);

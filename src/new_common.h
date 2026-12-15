@@ -1371,6 +1371,27 @@ void Main_ScheduleHomeAssistantDiscovery(int seconds);
 #endif
 int Main_IsConnectedToWiFi();
 int Main_IsOpenAccessPointMode();
+#if ENABLE_WIFI_SETUP
+typedef enum {
+	WIFI_SETUP_IDLE,
+	WIFI_SETUP_TRYING,
+	WIFI_SETUP_JOINED,
+	WIFI_SETUP_WRONG_PASSWORD,
+	WIFI_SETUP_NOT_FOUND,
+	// the deadline passed without the platform reporting a failure
+	WIFI_SETUP_NO_ANSWER,
+	WIFI_SETUP_FAILED,
+} wifiSetupState_t;
+// Takes the open access point down and tries
+// the network with credentials kept in RAM.
+// Success saves them; failure reopens the access point.
+// Only accepted while the access point is open.
+bool Main_TryWiFi(const char *ssid, const char *pass);
+wifiSetupState_t Main_GetWiFiSetupState(void);
+// the network of the latest attempt, for refilling a setup form
+const char *Main_GetWiFiSetupSSID(void);
+#endif
+void Main_ConnectToWiFiNow(void);
 void Main_Init();
 bool Main_HasFastConnect();
 void Main_OnEverySecond();

@@ -288,6 +288,7 @@
     <ClCompile Include="src\selftest\selftest_tokenizer.c" />
     <ClCompile Include="src\selftest\selftest_tuyaMCU.c" />
     <ClCompile Include="src\selftest\selftest_tuyaMCU_batteryPowered.c" />
+    <ClCompile Include="src\selftest\selftest_wifisetup.c" />
     <ClCompile Include="src\selftest\selftest_twoPWMsOneChannel.c" />
     <ClCompile Include="src\selftest\selftest_util_mqtt.c" />
     <ClCompile Include="src\selftest\selftest_util_mqtt_json.c" />
