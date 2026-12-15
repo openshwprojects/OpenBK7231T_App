@@ -83,6 +83,22 @@ static int g_reset = 0;
 static int g_bHasWiFiConnected = 0;
 // is Open Access point or a client?
 static int g_bOpenAccessPointMode = 0;
+#if ENABLE_WIFI_SETUP
+// lets the HTTP reply to the setup request
+// leave before the access point stops
+#define WIFI_TRIAL_DELAY 2
+#define WIFI_TRIAL_SECONDS 30
+static int g_wifiTrialStartIn = 0;
+// nonzero while the station tries the trial credentials
+static int g_wifiTrialSecondsLeft = 0;
+static volatile bool g_wifiTrialJoined = false;
+static char g_wifiTrialSSID[64];
+static char g_wifiTrialPass[64];
+static wifiSetupState_t g_wifiSetupState = WIFI_SETUP_IDLE;
+// HTTP client threads can post at once, so their checks and copies
+// must not interleave with each other or with the main loop's trial
+static SemaphoreHandle_t g_wifiTrialMutex;
+#endif
 // in safe mode, user can press a button to enter the unsafe one
 static int g_doUnsafeInitIn = 0;
 int g_bootFailures = 0;
@@ -598,6 +614,19 @@ void Main_OnWiFiStatusChange(int code)
 	default:
 		break;
 	}
+#if ENABLE_WIFI_SETUP
+	// The Wi-Fi stack retries the trial network on its own;
+	// the regular reconnect would use the saved one,
+	// which would also close the setup access point,
+	// and without a saved network there is nothing to reconnect to.
+	if (g_openAP || g_bOpenAccessPointMode || g_wifiTrialStartIn || g_wifiTrialSecondsLeft
+		|| !CFG_HasWiFiNetwork()) {
+		g_connectToWiFi = 0;
+	}
+	if (g_wifiTrialSecondsLeft && code == WIFI_STA_CONNECTED) {
+		g_wifiTrialJoined = true;
+	}
+#endif
 	g_newWiFiStatus = code;
 }
 
@@ -710,6 +739,103 @@ void Main_ConnectToWiFiNow() {
 	// this would overwrite any changes, e.g. from Main_OnWiFiStatusChange !
 	// so don't do this here, but e.g. set in Main_OnWiFiStatusChange if connected!!!
 }
+#if ENABLE_WIFI_SETUP
+static bool Main_QueueWiFiTrial(const char *ssid, const char *pass) {
+	if (!g_bOpenAccessPointMode || g_wifiTrialStartIn || g_wifiTrialSecondsLeft) {
+		ADDLOGF_ERROR("WiFi setup: a network can only be tried from the open access point");
+		return false;
+	}
+	// 802.11 caps SSIDs at 32 bytes
+	if (*ssid == 0 || strlen(ssid) > 32 || strlen(pass) >= sizeof(g_wifiTrialPass)) {
+		ADDLOGF_ERROR("WiFi setup: the network name must be 1-32 characters and the password at most 63");
+		return false;
+	}
+	strcpy_safe(g_wifiTrialSSID, ssid, sizeof(g_wifiTrialSSID));
+	strcpy_safe(g_wifiTrialPass, pass, sizeof(g_wifiTrialPass));
+	g_wifiSetupState = WIFI_SETUP_TRYING;
+	g_wifiTrialStartIn = WIFI_TRIAL_DELAY;
+	ADDLOGF_INFO("WiFi setup: trying [%s] in %i s, with the access point down", ssid, WIFI_TRIAL_DELAY);
+	return true;
+}
+
+bool Main_TryWiFi(const char *ssid, const char *pass) {
+	bool queued;
+
+	if (xSemaphoreTake(g_wifiTrialMutex, 100) != pdTRUE) {
+		ADDLOGF_ERROR("WiFi setup: another attempt is being set up");
+		return false;
+	}
+	queued = Main_QueueWiFiTrial(ssid, pass);
+	xSemaphoreGive(g_wifiTrialMutex);
+	return queued;
+}
+
+wifiSetupState_t Main_GetWiFiSetupState(void) {
+	return g_wifiSetupState;
+}
+
+const char *Main_GetWiFiSetupSSID(void) {
+	return g_wifiTrialSSID;
+}
+
+static void Main_EndWiFiTrial(wifiSetupState_t state) {
+	g_wifiSetupState = state;
+	g_wifiTrialSecondsLeft = 0;
+	memset(g_wifiTrialPass, 0, sizeof(g_wifiTrialPass));
+}
+
+static void Main_StepWiFiTrial(void) {
+	if (g_wifiTrialStartIn) {
+		if (--g_wifiTrialStartIn == 0) {
+			HAL_StopWiFiOpenAccessPoint();
+			g_bOpenAccessPointMode = 0;
+			g_wifiTrialJoined = false;
+			g_wifiTrialSecondsLeft = WIFI_TRIAL_SECONDS;
+			HAL_WiFi_SetupStatusCallback(Main_OnWiFiStatusChange);
+			HAL_ConnectToWiFi(g_wifiTrialSSID, g_wifiTrialPass, &g_cfg.staticIP);
+		}
+		return;
+	}
+	if (g_wifiTrialSecondsLeft == 0) {
+		return;
+	}
+	if (g_wifiTrialJoined) {
+		CFG_SetWiFiSSID(g_wifiTrialSSID);
+		CFG_SetWiFiPass(g_wifiTrialPass);
+		CFG_Save_IfThereArePendingChanges();
+		ADDLOGF_INFO("WiFi setup: joined [%s] and saved it", g_wifiTrialSSID);
+		Main_EndWiFiTrial(WIFI_SETUP_JOINED);
+		return;
+	}
+	if (--g_wifiTrialSecondsLeft == 0) {
+		static const wifiSetupState_t outcomes[] = {
+			[WIFI_FAILURE_NONE] = WIFI_SETUP_NO_ANSWER,
+			[WIFI_FAILURE_WRONG_PASSWORD] = WIFI_SETUP_WRONG_PASSWORD,
+			[WIFI_FAILURE_NOT_FOUND] = WIFI_SETUP_NOT_FOUND,
+			[WIFI_FAILURE_OTHER] = WIFI_SETUP_FAILED,
+		};
+		HALWifiFailure_t reason = HAL_GetWiFiFailureReason();
+		HAL_StopWiFiStation();
+		g_bHasWiFiConnected = 0;
+		ADDLOGF_INFO("WiFi setup: gave up on [%s] after %i s, reason %i code %i; reopening the access point",
+			g_wifiTrialSSID, WIFI_TRIAL_SECONDS, reason, HAL_GetWiFiFailureCode());
+		Main_EndWiFiTrial(outcomes[reason]);
+		g_openAP = 1;
+	}
+}
+
+static void Main_RunWiFiTrial(void) {
+	if (!g_wifiTrialStartIn && !g_wifiTrialSecondsLeft) {
+		return;
+	}
+	// a post holds the lock only while copying; the trial goes on next second
+	if (xSemaphoreTake(g_wifiTrialMutex, 0) != pdTRUE) {
+		return;
+	}
+	Main_StepWiFiTrial();
+	xSemaphoreGive(g_wifiTrialMutex);
+}
+#endif
 bool Main_HasFastConnect() {
 	if(g_bootFailures > 2)
 	{
@@ -1006,16 +1132,29 @@ void Main_OnEverySecond()
 		}
 	}
 #endif
+#if ENABLE_WIFI_SETUP
+	Main_RunWiFiTrial();
+#endif
 	if (g_openAP)
 	{
 		if (g_bHasWiFiConnected)
 		{
+#if ENABLE_WIFI_SETUP
+			// After a plain disconnect, BL602 rejoined the saved network 2 s later.
+			HAL_StopWiFiStation();
+#else
 			HAL_DisconnectFromWifi();
+#endif
 			g_bHasWiFiConnected = 0;
 		}
 		g_openAP--;
 		if (0 == g_openAP)
 		{
+#if ENABLE_WIFI_SETUP
+			// for a station that was still connecting when the countdown began
+			HAL_StopWiFiStation();
+			g_bHasWiFiConnected = 0;
+#endif
 			HAL_SetupWiFiOpenAccessPoint(DeviceInfo_GetSetupAPName());
 			g_bOpenAccessPointMode = 1;
 		}
@@ -1538,6 +1677,12 @@ void Main_Init_Before_Delay()
 
 #if ENABLE_LITTLEFS
 	LFSAddCmds();
+#endif
+#if ENABLE_WIFI_SETUP
+	// before the HTTP server can hand posts to Main_TryWiFi
+	if (!g_wifiTrialMutex) {
+		g_wifiTrialMutex = xSemaphoreCreateMutex();
+	}
 #endif
 
 	// only initialise certain things if we are not in AP mode
