@@ -49,3 +49,33 @@ if [ -f "$LWIP_MK" ]; then
 else
 	echo "PREBUILD BL602: WARN lwip component makefile not found: $LWIP_MK"
 fi
+
+# The SDK's Wi-Fi manager prints passphrases and PSKs to the UART console.
+# Each file must end up with its expected number of masks;
+# an SDK update that reshapes a print line fails the build instead of leaking again.
+WIFI_MGMR="sdk/OpenBL602/components/network/wifi_manager/bl60x_wifi_driver"
+MASK='"\*\*\*\*\*\*\*\*"'
+
+mask_secret() {
+	if grep -q "$2" "$WIFI_MGMR/$1"; then
+		echo "PREBUILD BL602: masking a secret printed by $1"
+		sed -i "s@$2@$3@" "$WIFI_MGMR/$1"
+	fi
+}
+
+expect_masks() {
+	found=$(grep -c "$MASK" "$WIFI_MGMR/$1")
+	if [ "$found" != "$2" ]; then
+		echo "PREBUILD BL602: ERROR $1 has $found of $2 secret masks; review its printf calls"
+		exit 1
+	fi
+}
+
+mask_secret wifi_mgmr.c ', profile_msg->passphr);' ', "********");'
+mask_secret wifi_mgmr.c ', profile_msg->psk);' ', "********");'
+mask_secret wifi_mgmr.c ', ap->psk);' ', "********");'
+mask_secret wifi_mgmr_ext.c '^\( *\)wifi_mgmr_ind_stat->passphr,$' '\1"********",'
+mask_secret wifi_mgmr_cli.c 'argv\[getopt_env.optind+1\], bssid_set_flag' '"********", bssid_set_flag'
+expect_masks wifi_mgmr.c 3
+expect_masks wifi_mgmr_ext.c 1
+expect_masks wifi_mgmr_cli.c 1
