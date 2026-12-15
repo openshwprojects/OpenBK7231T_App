@@ -80,6 +80,11 @@ static void tcp_client_thread(beken_thread_arg_t arg)
 	request.responseCode = HTTP_RESPONSE_OK;
 #if PLATFORM_BL602
 	request.receivedLen = recv(fd, request.received, request.receivedLenmax, 0);
+	// -1 after a client reset;
+	// the check below then drops the connection
+	if (request.receivedLen < 0) {
+		request.receivedLen = 0;
+	}
 	request.received[request.receivedLen] = 0;
 #else
 	request.receivedLen = 0;
@@ -219,7 +224,7 @@ static void tcp_server_thread(beken_thread_arg_t arg)
 #endif
 					)
 				{
-					ADDLOG_DEBUG(LOG_FEATURE_HTTP, "TCP Client %s:%d thread creation failed! fd: %d", client_ip_str, client_addr.sin_port, client_fd);
+					ADDLOG_ERROR(LOG_FEATURE_HTTP, "TCP Client %s:%d thread creation failed! fd: %d", client_ip_str, client_addr.sin_port, client_fd);
 					lwip_close(client_fd);
 					client_fd = -1;
 				}
