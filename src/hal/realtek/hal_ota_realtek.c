@@ -888,25 +888,59 @@ update_ota_exit:
 #elif PLATFORM_REALTEK_NEW
 int http_rest_post_flash(http_request_t* request, int startaddr, int maxaddr)
 {
+	ota_context ctx = { 0 };
+	int ret = -1;
 	int total = 0;
-	int towrite = request->bodylen;
-	char* writebuf = request->bodystart;
-	int writelen = request->bodylen;
+	int buffered = request->bodylen;
+	uint8_t* body = (uint8_t*)request->bodystart;
+	// OpenBeken's DA/E upload contains one application image.
+	uint32_t header[(HEADER_LEN + SUB_HEADER_LEN) / sizeof(uint32_t)];
+	int headerLen = sizeof(header);
+	int towrite = request->contentLength;
 
-	ADDLOG_DEBUG(LOG_FEATURE_OTA, "OTA post len %d", request->contentLength);
+	ADDLOG_DEBUG(LOG_FEATURE_OTA, "OTA post len %d", towrite);
+	if (towrite <= headerLen || buffered < 0 || buffered > towrite || request->receivedLenmax <= 0)
+		goto update_ota_exit;
 
-
-	// Bad implementation. While it somewhat works, it is not recommended to use. HTTP OTA is preferable.
-	int ret = 0;
-
-	if (request->contentLength > 0)
+	// The initial HTTP read can end anywhere in the OTA header or payload.
+	int got = buffered < headerLen ? buffered : headerLen;
+	if (got > 0)
 	{
-		towrite = request->contentLength;
+		memcpy(header, body, got);
+		body += got;
+		buffered -= got;
 	}
-	else
+	while (got < headerLen)
 	{
-		ret = -1;
-		ADDLOG_ERROR(LOG_FEATURE_OTA, "Content-length is 0");
+		int n = recv(request->fd, (uint8_t*)header + got, headerLen - got, 0);
+		if (n <= 0)
+		{
+			ADDLOG_ERROR(LOG_FEATURE_OTA, "Incomplete OTA header");
+			goto update_ota_exit;
+		}
+		got += n;
+	}
+	towrite -= headerLen;
+
+	ctx.otactrl = malloc(sizeof(update_ota_ctrl_info));
+	ctx.otaTargetHdr = malloc(sizeof(update_ota_target_hdr));
+	if (!ctx.otactrl || !ctx.otaTargetHdr)
+		goto update_ota_exit;
+	memset(ctx.otactrl, 0, sizeof(update_ota_ctrl_info));
+	memset(ctx.otaTargetHdr, 0, sizeof(update_ota_target_hdr));
+	memcpy(&ctx.otaTargetHdr->FileHdr, header, HEADER_LEN);
+	if (ctx.otaTargetHdr->FileHdr.HdrNum != 1 ||
+		!get_ota_tartget_header(&ctx, (uint8_t*)header, headerLen))
+	{
+		ADDLOG_ERROR(LOG_FEATURE_OTA, "Invalid OTA header");
+		goto update_ota_exit;
+	}
+	update_file_img_hdr* image = &ctx.otaTargetHdr->FileImgHdr[0];
+	if (image->ImgID != OTA_IMGID_APP || image->ImgHdrLen != SUB_HEADER_LEN ||
+		image->Offset != sizeof(header) || image->ImgLen != (uint32_t)towrite ||
+		image->ImgLen <= sizeof(Manifest_TypeDef))
+	{
+		ADDLOG_ERROR(LOG_FEATURE_OTA, "Invalid OTA application image");
 		goto update_ota_exit;
 	}
 
@@ -914,65 +948,44 @@ int http_rest_post_flash(http_request_t* request, int startaddr, int maxaddr)
 	flash_get_layout_info(IMG_BOOT_OTA2, &IMG_ADDR[OTA_IMGID_BOOT][OTA_INDEX_2], NULL);
 	flash_get_layout_info(IMG_APP_OTA1, &IMG_ADDR[OTA_IMGID_APP][OTA_INDEX_1], NULL);
 	flash_get_layout_info(IMG_APP_OTA2, &IMG_ADDR[OTA_IMGID_APP][OTA_INDEX_2], NULL);
-
-	ota_context ctx;
-	memset(&ctx, 0, sizeof(ota_context));
-	ctx.otactrl = malloc(sizeof(update_ota_ctrl_info));
-	memset(ctx.otactrl, 0, sizeof(update_ota_ctrl_info));
-
-	ctx.otaTargetHdr = malloc(sizeof(update_ota_target_hdr));
-	memset(ctx.otaTargetHdr, 0, sizeof(update_ota_target_hdr));
-	update_file_hdr* pOtaFileHdr = (update_file_hdr*)(writebuf);
-	ctx.otaTargetHdr->FileHdr.FwVer = pOtaFileHdr->FwVer;
-	ctx.otaTargetHdr->FileHdr.HdrNum = pOtaFileHdr->HdrNum;
-
-	uint32_t RevHdrLen = pOtaFileHdr->HdrNum * SUB_HEADER_LEN + HEADER_LEN;
-	if (writelen < RevHdrLen)
-	{
-		ADDLOG_ERROR(LOG_FEATURE_OTA, "failed to recv file header");
-		ret = -1;
-		goto update_ota_exit;
-	}
-
-	if (!get_ota_tartget_header(&ctx, writebuf, RevHdrLen))
-	{
-		ADDLOG_ERROR(LOG_FEATURE_OTA, "Get OTA header failed");
-		ret = -1;
-		goto update_ota_exit;
-	}
 	if (!ota_checkimage_layout(ctx.otaTargetHdr))
 	{
 		ADDLOG_ERROR(LOG_FEATURE_OTA, "ota_checkimage_layout failed");
-		ret = -1;
 		goto update_ota_exit;
 	}
 	ctx.otactrl->IsGetOTAHdr = 1;
-	writebuf += RevHdrLen;
-	// magic values to make it somewhat work.
-	writelen -= RevHdrLen;
-	towrite -= RevHdrLen;
-	ctx.otactrl->NextImgLen = towrite;
-	do
+	while (towrite > 0)
 	{
+		// The SDK erases at most one sector per call. Bound both input paths.
+		int writelen = towrite < BUF_SIZE ? towrite : BUF_SIZE;
+		uint8_t* writebuf;
+		if (buffered > 0)
+		{
+			if (writelen > buffered)
+				writelen = buffered;
+			writebuf = body;
+			body += writelen;
+			buffered -= writelen;
+		}
+		else
+		{
+			if (writelen > request->receivedLenmax)
+				writelen = request->receivedLenmax;
+			writebuf = (uint8_t*)request->received;
+			writelen = recv(request->fd, writebuf, writelen, 0);
+			if (writelen <= 0)
+			{
+				ADDLOG_ERROR(LOG_FEATURE_OTA, "OTA receive stopped with %d bytes remaining", towrite);
+				goto update_ota_exit;
+			}
+		}
 		int size = download_packet_process(&ctx, writebuf, writelen);
 		download_percentage(&ctx, size, ctx.otactrl->ImageLen);
 		rtos_delay_milliseconds(10);
 		ADDLOG_DEBUG(LOG_FEATURE_OTA, "Writelen %i at %i", writelen, total);
 		total += writelen;
 		towrite -= writelen;
-
-		if (towrite > 0)
-		{
-			writebuf = request->received;
-			writelen = recv(request->fd, writebuf, 2048 < towrite ? 2048 : towrite, 0);
-			if (writelen < 0)
-			{
-				ADDLOG_ERROR(LOG_FEATURE_OTA, "recv returned %d - end of data - remaining %d", writelen, towrite);
-				ret = -1;
-				goto update_ota_exit;
-			}
-		}
-	} while ((towrite > 0) && (writelen >= 0));
+	}
 
 	//erase manifest
 	flash_erase_sector(&flash, ctx.otactrl->FlashAddr);
@@ -980,17 +993,16 @@ int http_rest_post_flash(http_request_t* request, int startaddr, int maxaddr)
 	if (!verify_ota_checksum(ctx.otaTargetHdr, ctx.otactrl->targetIdx, ctx.otactrl->index))
 	{
 		ADDLOG_ERROR(LOG_FEATURE_OTA, "The checksum is wrong!");
-		ret = -1;
 		goto update_ota_exit;
 	}
 
 	if (!ota_update_manifest(ctx.otaTargetHdr, ctx.otactrl->targetIdx, ctx.otactrl->index))
 	{
 		ADDLOG_ERROR(LOG_FEATURE_OTA, "Change signature failed!");
-		ret = -1;
 		goto update_ota_exit;
 	}
 
+	ret = 0;
 update_ota_exit:
 	ota_update_deinit(&ctx);
 	if (ret != -1)
