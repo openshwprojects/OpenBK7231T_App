@@ -12,6 +12,9 @@
 #include "../base64/base64.h"
 #include "http_basic_auth.h"
 #include "http_wifisetup.h"
+#if ENABLE_NET_DIAG
+#include "../cmnds/cmd_public.h"
+#endif
 
 // define the feature ADDLOGF_XXX will use
 #define LOG_FEATURE LOG_FEATURE_HTTP
@@ -672,13 +675,25 @@ void setupAllWB2SPinsAsButtons()
 	PIN_SetPinChannelForPinIndex(27, 1);
 }
 
+static void HTTP_Send(http_request_t *request, const char *data, int len)
+{
+#if ENABLE_NET_DIAG
+	int sent = send(request->fd, data, len, 0);
+	if (len > 0) {
+		NetDiag_CountSend(request->fd, sent);
+	}
+#else
+	send(request->fd, data, len, 0);
+#endif
+}
+
 // add some more output safely, sending if necessary.
 // call with str == NULL to force send. - can be binary.
 // supply length
 int postany(http_request_t *request, const char *str, int len)
 {
 #if (PLATFORM_BL602 && !ENABLE_HTTP_BATCHING) || PLATFORM_BEKEN_NEW || PLATFORM_RTL8720D
-	send(request->fd, str, len, 0);
+	HTTP_Send(request, str, len);
 	return 0;
 #else
 	int currentlen;
@@ -696,7 +711,7 @@ int postany(http_request_t *request, const char *str, int len)
 		if (request->replylen > 0)
 		{
 			// ADDLOG_ERROR(LOG_FEATURE_HTTP, "postany: send %i", request->replylen);
-			send(request->fd, request->reply, request->replylen, 0);
+			HTTP_Send(request, request->reply, request->replylen);
 		}
 		request->reply[0] = 0;
 		request->replylen = 0;
@@ -707,7 +722,7 @@ int postany(http_request_t *request, const char *str, int len)
 	if (currentlen + addlen >= request->replymaxlen)
 	{
 		// ADDLOG_ERROR(LOG_FEATURE_HTTP, "postany: send %i", request->replylen);
-		send(request->fd, request->reply, request->replylen, 0);
+		HTTP_Send(request, request->reply, request->replylen);
 		request->reply[0] = 0;
 		request->replylen = 0;
 		currentlen = 0;
@@ -717,11 +732,11 @@ int postany(http_request_t *request, const char *str, int len)
 		if (request->replylen > 0)
 		{
 			// ADDLOG_ERROR(LOG_FEATURE_HTTP, "postany: send %i", request->replylen);
-			send(request->fd, request->reply, request->replylen, 0);
+			HTTP_Send(request, request->reply, request->replylen);
 			request->replylen = 0;
 		}
 		// ADDLOG_ERROR(LOG_FEATURE_HTTP, "postany: send %i", (request->replymaxlen - 1));
-		send(request->fd, str, (request->replymaxlen - 1), 0);
+		HTTP_Send(request, str, (request->replymaxlen - 1));
 		addlen -= (request->replymaxlen - 1);
 		str += (request->replymaxlen - 1);
 

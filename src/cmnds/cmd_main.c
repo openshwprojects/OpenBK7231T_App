@@ -1221,6 +1221,9 @@ void CMD_Init_Early() {
 	CMD_RegisterCommand("TryWiFi", CMD_TryWiFi, NULL);
 	CMD_MarkSensitive("TryWiFi");
 #endif
+#if ENABLE_NET_DIAG
+	CMD_InitNetDiag();
+#endif
 	//cmddetail:{"name":"DSEdge","args":"[edgeCode][optionalPinIndex]",
 	//cmddetail:"descr":"DeepSleep (PinDeepSleep) wake configuration command. 0 means always wake up on rising edge, 1 means on falling, 2 means if state is high, use falling edge, if low, use rising. Default is 2. Second argument is optional and allows to set per-pin DSEdge instead of setting it for all pins.",
 	//cmddetail:"fn":"CMD_DeepSleep_SetEdge","file":"cmnds/cmd_main.c","requires":"",
