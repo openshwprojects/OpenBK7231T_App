@@ -159,6 +159,7 @@ set(OBKM_SRC
 	${OBK_SRCS}driver/drv_tuyaMCU.c
 	${OBK_SRCS}driver/drv_tuyaMCUSensor.c
 	${OBK_SRCS}driver/drv_uart.c
+	${OBK_SRCS}driver/drv_miot.c
 	${OBK_SRCS}driver/drv_uart_tcp.c
 	${OBK_SRCS}driver/drv_ucs1912.c
 	${OBK_SRCS}driver/drv_vkl060.c

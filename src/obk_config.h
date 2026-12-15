@@ -146,6 +146,7 @@
 
 #elif WINDOWS
 
+#define ENABLE_DRIVER_MIOT					1
 #define ENABLE_WIFI_SETUP					1
 
 #if LINUX
@@ -229,6 +230,8 @@
 //#define ENABLE_DRIVER_ARISTON					1
 
 #elif PLATFORM_BL602
+
+#define ENABLE_DRIVER_MIOT					1
 
 // builds on the classic SDK's wifi_mgmr calls and status codes
 #if !PLATFORM_BL_NEW

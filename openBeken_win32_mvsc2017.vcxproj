@@ -293,6 +293,7 @@
     <ClCompile Include="src\driver\drv_tuyaMCUSensor.c" />
     <ClCompile Include="src\driver\drv_wemo.c" />
     <ClCompile Include="src\driver\drv_uart.c" />
+    <ClCompile Include="src\driver\drv_miot.c" />
     <ClCompile Include="src\driver\drv_ucs1912.c" />
     <ClCompile Include="src\driver\drv_widget.c" />
     <ClCompile Include="src\hal\bk7231\hal_adc_bk7231.c">
@@ -839,6 +840,7 @@
     <ClCompile Include="src\selftest\selftest_lfs.c" />
     <ClCompile Include="src\selftest\selftest_main.c" />
     <ClCompile Include="src\selftest\selftest_mapRanges.c" />
+    <ClCompile Include="src\selftest\selftest_miot.c" />
     <ClCompile Include="src\selftest\selftest_mqtt.c" />
     <ClCompile Include="src\selftest\selftest_multiplePinsOnChannel.c" />
     <ClCompile Include="src\selftest\selftest_ntp.c" />
