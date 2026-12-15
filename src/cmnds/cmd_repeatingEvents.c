@@ -35,13 +35,15 @@ static repeatingEvent_t *g_repeatingEvents = 0;
 void RepeatingEvents_CancelRepeatingEvents(int userID)
 {
 	repeatingEvent_t *ev;
+	char redacted[CMD_REDACTED_LINE_SIZE];
 
 	// reuse existing
 	for(ev = g_repeatingEvents; ev; ev = ev->next) {
 		if(ev->userID == userID) {
 			// mark as finished
 			ev->times = EVENT_CANCELED_TIMES;
-			addLogAdv(LOG_INFO, LOG_FEATURE_CMD,"Event with id %i and cmd %s has been canceled",ev->userID,ev->command);
+			addLogAdv(LOG_INFO, LOG_FEATURE_CMD,"Event with id %i and cmd %s has been canceled",ev->userID,
+				CMD_RedactForLog(ev->command, redacted, sizeof(redacted)));
 		}
 	}
 
@@ -194,7 +196,9 @@ commandResult_t RepeatingEvents_Cmd_AddRepeatingEvent(const void *context, const
 		RepeatingEvents_CancelRepeatingEvents(userID);
 	}
 
-	addLogAdv(LOG_INFO, LOG_FEATURE_CMD,"addRepeatingEvent: interval %f, repeats %i, command [%s]",interval,times,cmdToRepeat);
+	char redacted[CMD_REDACTED_LINE_SIZE];
+	addLogAdv(LOG_INFO, LOG_FEATURE_CMD,"addRepeatingEvent: interval %f, repeats %i, command [%s]",interval,times,
+		CMD_RedactForLog(cmdToRepeat, redacted, sizeof(redacted)));
 
 	RepeatingEvents_AddRepeatingEvent(cmdToRepeat,interval, times, userID);
 
@@ -239,13 +243,15 @@ commandResult_t RepeatingEvents_Cmd_CancelRepeatingEvent(const void *context, co
 static commandResult_t RepeatingEvents_Cmd_ListRepeatingEvents(const void *context, const char *cmd, const char *args, int cmdFlags) {
 	repeatingEvent_t *ev;
 	int c;
+	char redacted[CMD_REDACTED_LINE_SIZE];
 
 	ev = g_repeatingEvents;
 	c = 0;
 
 	while (ev) {
 		ADDLOG_INFO(LOG_FEATURE_EVENT, "Repeater %i has ID %i, interval %f, reps %i, and command %s",
-			c,  ev->userID, ev->intervalSeconds, ev->times, ev->command);
+			c,  ev->userID, ev->intervalSeconds, ev->times,
+			CMD_RedactForLog(ev->command, redacted, sizeof(redacted)));
 		ev = ev->next;
 		c++;
 	}

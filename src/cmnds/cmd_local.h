@@ -5,6 +5,7 @@
 
 #define CMD_FLAG_FREE_NAME		1
 #define CMD_FLAG_FREE_CONTEXT	2
+#define CMD_FLAG_SENSITIVE_ARGS	4
 
 typedef struct command_s {
 	const char *name;
