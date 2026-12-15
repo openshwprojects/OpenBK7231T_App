@@ -79,3 +79,17 @@ mask_secret wifi_mgmr_cli.c 'argv\[getopt_env.optind+1\], bssid_set_flag' '"****
 expect_masks wifi_mgmr.c 3
 expect_masks wifi_mgmr_ext.c 1
 expect_masks wifi_mgmr_cli.c 1
+
+# The SDK's 8 KB lwIP heap also holds every socket write's copy.
+# Two overlapping HTTP replies exhaust it, and each blocked write then waits a whole poll interval (1 s).
+# The heap is linked into ram_wifi: 14 KB leaves 288 bytes of it spare, 24 KB overflows it.
+LWIPOPTS="sdk/OpenBL602/components/network/lwip/lwip-port/config/lwipopts.h"
+if grep -q '^#define MEM_SIZE  *(8\*1024)$' "$LWIPOPTS"; then
+	echo "PREBUILD BL602: raising the lwIP heap to 14 KB"
+	sed -i 's@^#define MEM_SIZE  *(8\*1024)$@#define MEM_SIZE                (14*1024)@' "$LWIPOPTS"
+fi
+found=$(grep -c '^#define MEM_SIZE  *(14\*1024)$' "$LWIPOPTS")
+if [ "$found" != 1 ] || grep -q '^#define MEM_SIZE  *(8\*1024)$' "$LWIPOPTS"; then
+	echo "PREBUILD BL602: ERROR $LWIPOPTS has $found of 1 expected 14 KB MEM_SIZE define"
+	exit 1
+fi
