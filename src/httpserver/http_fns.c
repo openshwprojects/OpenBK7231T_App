@@ -2181,8 +2181,7 @@ void doHomeAssistantDiscovery(const char* topic, http_request_t* request) {
 	struct cJSON_Hooks hooks;
 	bool discoveryQueued = false;
 	int type;
-	// warning - this is 32 bit
-	int flagsChannelPublished;
+	uint64_t flagsChannelPublished;
 	int ch;
 	int dimmer, toggle, brightness_scale = 0;
 
@@ -2191,7 +2190,7 @@ void doHomeAssistantDiscovery(const char* topic, http_request_t* request) {
 
 	for (i = 0; i < CHANNEL_MAX; i++) {
 		if (CHANNEL_HasNeverPublishFlag(i)) {
-			BIT_SET(flagsChannelPublished, i);
+			BIT64_SET(flagsChannelPublished, i);
 			excludedCount++;
 		}
 	}
@@ -2236,12 +2235,12 @@ void doHomeAssistantDiscovery(const char* topic, http_request_t* request) {
 			dimmer = -1;
 			for (i = 0; i < CHANNEL_MAX; i++) {
 				type = g_cfg.pins.channelTypes[i];
-				if (BIT_CHECK(flagsChannelPublished, i)) {
+				if (BIT64_CHECK(flagsChannelPublished, i)) {
 					continue;
 				}
 #if ENABLE_DRIVER_XIAOMI_COMPACT4
 				if (XiaomiCompact4_ShouldSkipGenericHassDiscovery(i)) {
-					BIT_SET(flagsChannelPublished, i);
+					BIT64_SET(flagsChannelPublished, i);
 					continue;
 				}
 #endif
@@ -2265,12 +2264,12 @@ void doHomeAssistantDiscovery(const char* topic, http_request_t* request) {
 			toggle = -1;
 			for (i = 0; i < CHANNEL_MAX; i++) {
 				type = g_cfg.pins.channelTypes[i];
-				if (BIT_CHECK(flagsChannelPublished, i)) {
+				if (BIT64_CHECK(flagsChannelPublished, i)) {
 					continue;
 				}
 #if ENABLE_DRIVER_XIAOMI_COMPACT4
 				if (XiaomiCompact4_ShouldSkipGenericHassDiscovery(i)) {
-					BIT_SET(flagsChannelPublished, i);
+					BIT64_SET(flagsChannelPublished, i);
 					continue;
 				}
 #endif
@@ -2294,14 +2293,14 @@ void doHomeAssistantDiscovery(const char* topic, http_request_t* request) {
 			// it as a switch instead, which is the same dead channel wearing a
 			// different hat.
 			if (TuyaMCU_HasLED()) {
-				BIT_SET(flagsChannelPublished, toggle);
-				BIT_SET(flagsChannelPublished, dimmer);
+				BIT64_SET(flagsChannelPublished, toggle);
+				BIT64_SET(flagsChannelPublished, dimmer);
 				break;
 			}
 #endif
 
-			BIT_SET(flagsChannelPublished, toggle);
-			BIT_SET(flagsChannelPublished, dimmer);
+			BIT64_SET(flagsChannelPublished, toggle);
+			BIT64_SET(flagsChannelPublished, dimmer);
 			dev_info = hass_init_light_singleColor_onChannels(toggle, dimmer, brightness_scale);
 			MQTT_QueuePublish(topic, dev_info->channel, hass_build_discovery_json(dev_info), OBK_PUBLISH_FLAG_RETAIN);
 			hass_free_device_info(dev_info);
@@ -2407,15 +2406,13 @@ void doHomeAssistantDiscovery(const char* topic, http_request_t* request) {
 	for (i = 0; i < PLATFORM_GPIO_MAX; i++) {
 		if (IS_PIN_DHT_ROLE(g_cfg.pins.roles[i]) || IS_PIN_TEMP_HUM_SENSOR_ROLE(g_cfg.pins.roles[i])) {
 			ch = PIN_GetPinChannelForPinIndex(i);
-			// TODO: flags are 32 bit and there are 64 max channels
-			BIT_SET(flagsChannelPublished, ch);
+			BIT64_SET(flagsChannelPublished, ch);
 			dev_info = hass_init_sensor_device_info(TEMPERATURE_SENSOR, ch, 2, 1, 1);
 			MQTT_QueuePublish(topic, dev_info->channel, hass_build_discovery_json(dev_info), OBK_PUBLISH_FLAG_RETAIN);
 			hass_free_device_info(dev_info);
 
 			ch = PIN_GetPinChannel2ForPinIndex(i);
-			// TODO: flags are 32 bit and there are 64 max channels
-			BIT_SET(flagsChannelPublished, ch);
+			BIT64_SET(flagsChannelPublished, ch);
 			dev_info = hass_init_sensor_device_info(HUMIDITY_SENSOR, ch, -1, -1, 1);
 			MQTT_QueuePublish(topic, dev_info->channel, hass_build_discovery_json(dev_info), OBK_PUBLISH_FLAG_RETAIN);
 			hass_free_device_info(dev_info);
@@ -2424,15 +2421,13 @@ void doHomeAssistantDiscovery(const char* topic, http_request_t* request) {
 		}
 		else if (IS_PIN_AIR_SENSOR_ROLE(g_cfg.pins.roles[i])) {
 			ch = PIN_GetPinChannelForPinIndex(i);
-			// TODO: flags are 32 bit and there are 64 max channels
-			BIT_SET(flagsChannelPublished, ch);
+			BIT64_SET(flagsChannelPublished, ch);
 			dev_info = hass_init_sensor_device_info(CO2_SENSOR, ch, -1, -1, 1);
 			MQTT_QueuePublish(topic, dev_info->channel, hass_build_discovery_json(dev_info), OBK_PUBLISH_FLAG_RETAIN);
 			hass_free_device_info(dev_info);
 
 			ch = PIN_GetPinChannel2ForPinIndex(i);
-			// TODO: flags are 32 bit and there are 64 max channels
-			BIT_SET(flagsChannelPublished, ch);
+			BIT64_SET(flagsChannelPublished, ch);
 			dev_info = hass_init_sensor_device_info(TVOC_SENSOR, ch, -1, -1, 1);
 			MQTT_QueuePublish(topic, dev_info->channel, hass_build_discovery_json(dev_info), OBK_PUBLISH_FLAG_RETAIN);
 			hass_free_device_info(dev_info);
@@ -2450,13 +2445,12 @@ void doHomeAssistantDiscovery(const char* topic, http_request_t* request) {
 #if ENABLE_ADVANCED_CHANNELTYPES_DISCOVERY
 	for (i = 0; i < CHANNEL_MAX; i++) {
 		type = g_cfg.pins.channelTypes[i];
-		// TODO: flags are 32 bit and there are 64 max channels
-		if (BIT_CHECK(flagsChannelPublished, i)) {
+		if (BIT64_CHECK(flagsChannelPublished, i)) {
 			continue;
 		}
 #if ENABLE_DRIVER_XIAOMI_COMPACT4
 		if (XiaomiCompact4_ShouldSkipGenericHassDiscovery(i)) {
-			BIT_SET(flagsChannelPublished, i);
+			BIT64_SET(flagsChannelPublished, i);
 			continue;
 		}
 #endif
@@ -2714,7 +2708,7 @@ void doHomeAssistantDiscovery(const char* topic, http_request_t* request) {
 			MQTT_QueuePublish(topic, dev_info->channel, hass_build_discovery_json(dev_info), OBK_PUBLISH_FLAG_RETAIN);
 			hass_free_device_info(dev_info);
 
-			BIT_SET(flagsChannelPublished, i);
+			BIT64_SET(flagsChannelPublished, i);
 			discoveryQueued = true;
 		}
 	}
@@ -2723,13 +2717,12 @@ void doHomeAssistantDiscovery(const char* topic, http_request_t* request) {
 	//if (relayCount > 0) {
 	for (i = 0; i < CHANNEL_MAX; i++) {
 		// if already included by light, skip
-		if (BIT_CHECK(flagsChannelPublished, i)) {
+		if (BIT64_CHECK(flagsChannelPublished, i)) {
 			continue;
 		}
 		bool bToggleInv = g_cfg.pins.channelTypes[i] == ChType_Toggle_Inv;
 		if (h_isChannelRelay(i) || g_cfg.pins.channelTypes[i] == ChType_Toggle || bToggleInv) {
-			// TODO: flags are 32 bit and there are 64 max channels
-			BIT_SET(flagsChannelPublished, i);
+			BIT64_SET(flagsChannelPublished, i);
 			if (CFG_HasFlag(OBK_FLAG_MQTT_HASS_ADD_RELAYS_AS_LIGHTS)) {
 				dev_info = hass_init_relay_device_info(i, LIGHT_ON_OFF, bToggleInv);
 			}
@@ -2746,11 +2739,10 @@ void doHomeAssistantDiscovery(const char* topic, http_request_t* request) {
 	if (dInputCount > 0) {
 		for (i = 0; i < CHANNEL_MAX; i++) {
 			if (h_isChannelDigitalInput(i)) {
-				if (BIT_CHECK(flagsChannelPublished, i)) {
+				if (BIT64_CHECK(flagsChannelPublished, i)) {
 					continue;
 				}
-				// TODO: flags are 32 bit and there are 64 max channels
-				BIT_SET(flagsChannelPublished, i);
+				BIT64_SET(flagsChannelPublished, i);
 				dev_info = hass_init_binary_sensor_device_info(i, false);
 				MQTT_QueuePublish(topic, dev_info->channel, hass_build_discovery_json(dev_info), OBK_PUBLISH_FLAG_RETAIN);
 				hass_free_device_info(dev_info);

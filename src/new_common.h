@@ -372,6 +372,8 @@ This platform is not supported, error!
 #define BIT_TGL(PIN,N) (PIN ^=  (1<<N))
 #define BIT_CHECK(PIN,N) !!((PIN & (1<<N)))
 #define BIT_SET_TO(PIN,N, TG) if(TG) { BIT_SET(PIN,N); } else { BIT_CLEAR(PIN,N); }
+#define BIT64_SET(PIN,N) ((PIN) |= (1ULL << (N)))
+#define BIT64_CHECK(PIN,N) (!!((PIN) & (1ULL << (N))))
 
 #ifndef MIN
 #define MIN(a,b)	(((a)<(b))?(a):(b))
