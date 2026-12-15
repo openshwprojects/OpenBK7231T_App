@@ -87,6 +87,7 @@ void Test_ClockEvents();
 void Test_Commands_Channels();
 void Test_LEDDriver();
 void Test_TuyaMCU_Basic();
+void Test_MIoT(void);
 void Test_WiFiSetup(void);
 void Test_WiFiSetupPage(void);
 void Test_CaptiveDNS(void);
