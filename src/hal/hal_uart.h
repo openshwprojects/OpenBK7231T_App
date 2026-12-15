@@ -14,3 +14,10 @@ void HAL_UART_SendByte(byte b);
 
 int HAL_UART_Init(int baud, int parity, bool hwflowc, int txOverride, int rxOverride);
 #endif
+
+#if PLATFORM_BL602
+// Command lines typed on the log UART,
+// read apart from the driver receive buffer.
+void HAL_UART_StartCommandConsole(void);
+void HAL_UART_RunCommandConsole(void);
+#endif

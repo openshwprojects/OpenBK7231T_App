@@ -153,4 +153,95 @@ int HAL_UART_Init(int baud, int parity, bool hwflowc, int txOverride, int rxOver
 	return 1;
 }
 
+#define CONSOLE_LINE_SIZE 128
+
+static int g_consoleFd = -1;
+static char g_consoleLine[CONSOLE_LINE_SIZE];
+static volatile int g_consoleLength;
+static volatile bool g_consoleOverflow;
+// While set, the main loop owns the line and incoming bytes are dropped.
+static volatile bool g_consoleLineReady;
+static volatile int g_consoleDropped;
+
+static void command_console_cb_read(int fd, void* param)
+{
+	char buffer[64];
+	int ret;
+	int i;
+
+	ret = aos_read(fd, buffer, sizeof(buffer));
+	for(i = 0; i < ret; i++)
+	{
+		char c = buffer[i];
+
+		if(g_consoleLineReady)
+		{
+			// the second half of a CR LF ending is not lost input
+			if(c != '\r' && c != '\n')
+				g_consoleDropped++;
+		}
+		else if(c == '\r' || c == '\n')
+		{
+			if(g_consoleLength > 0 && !g_consoleOverflow)
+			{
+				g_consoleLine[g_consoleLength] = 0;
+				__sync_synchronize();
+				g_consoleLineReady = true;
+			}
+			else
+			{
+				g_consoleLength = 0;
+				g_consoleOverflow = false;
+			}
+		}
+		else if(g_consoleLength < CONSOLE_LINE_SIZE - 1)
+		{
+			g_consoleLine[g_consoleLength++] = c;
+		}
+		else
+		{
+			// the whole line is discarded, since a truncated one would run with a cut-off argument
+			g_consoleOverflow = true;
+		}
+	}
+}
+
+void HAL_UART_StartCommandConsole(void)
+{
+	if(g_consoleFd >= 0)
+		return;
+	if(!CFG_HasFlag(OBK_FLAG_USE_SECONDARY_UART))
+	{
+		addLogAdv(LOG_ERROR, LOG_FEATURE_CMD, "UART commands need flag %i, or drivers share the log UART",
+			OBK_FLAG_USE_SECONDARY_UART);
+		return;
+	}
+	// no baud change: the log output shares this UART at the device tree's rate
+	g_consoleFd = aos_open("/dev/ttyS0", 0);
+	if(g_consoleFd < 0)
+	{
+		addLogAdv(LOG_ERROR, LOG_FEATURE_CMD, "UART commands: opening the log UART failed");
+		return;
+	}
+	aos_poll_read_fd(g_consoleFd, command_console_cb_read, NULL);
+	addLogAdv(LOG_INFO, LOG_FEATURE_CMD, "UART commands accepted on the log UART");
+}
+
+void HAL_UART_RunCommandConsole(void)
+{
+	int dropped;
+
+	if(!g_consoleLineReady)
+		return;
+	CMD_ExecuteCommand(g_consoleLine, 0);
+	dropped = g_consoleDropped;
+	g_consoleDropped = 0;
+	g_consoleLength = 0;
+	g_consoleOverflow = false;
+	__sync_synchronize();
+	g_consoleLineReady = false;
+	if(dropped)
+		addLogAdv(LOG_WARN, LOG_FEATURE_CMD, "UART commands: dropped %i bytes sent before the last line ran", dropped);
+}
+
 #endif

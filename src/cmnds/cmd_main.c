@@ -14,6 +14,9 @@
 #include "../hal/hal_flashVars.h"
 #include "../httpserver/http_tcp_server.h"
 #include "../hal/hal_generic.h"
+#if PLATFORM_BL602 && !PLATFORM_BL_NEW
+#include "../hal/hal_uart.h"
+#endif
 
 int cmd_uartInitIndex = 0;
 
@@ -768,6 +771,8 @@ void CMD_UARTConsole_Init() {
 	UART_InitUART(115200, 0, false);
 	cmd_uartInitIndex = get_g_uart_init_counter();
 	UART_InitReceiveRingBuffer(512);
+#elif PLATFORM_BL602 && !PLATFORM_BL_NEW
+	HAL_UART_StartCommandConsole();
 #endif
 }
 void CMD_UARTConsole_Run() {
@@ -812,6 +817,10 @@ void CMD_RunUartCmndIfRequired() {
 		if (cmd_uartInitIndex && cmd_uartInitIndex == get_g_uart_init_counter()) {
 			CMD_UARTConsole_Run();
 		}
+	}
+#elif PLATFORM_BL602 && !PLATFORM_BL_NEW
+	if (CFG_HasFlag(OBK_FLAG_CMD_ACCEPT_UART_COMMANDS)) {
+		HAL_UART_RunCommandConsole();
 	}
 #endif
 }
