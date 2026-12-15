@@ -146,6 +146,8 @@
 
 #elif WINDOWS
 
+#define ENABLE_WIFI_SETUP					1
+
 #if LINUX
 
 #else
@@ -227,6 +229,11 @@
 //#define ENABLE_DRIVER_ARISTON					1
 
 #elif PLATFORM_BL602
+
+// builds on the classic SDK's wifi_mgmr calls and status codes
+#if !PLATFORM_BL_NEW
+#define ENABLE_WIFI_SETUP					1
+#endif
 
 // measured only with the classic SDK's lwIP and http_tcp_server.c
 #if !PLATFORM_BL_NEW
