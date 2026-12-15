@@ -33,6 +33,90 @@ requires literal `true` or `false` for a boolean; channel writes use zero or one
 For example, queue `miotSet 2 1 true` before `miotSet 2 5 37`: the p45 MCU ignores
 speed and oscillation changes while power is off, even when its result says success.
 
+## Home Assistant
+
+On builds with MQTT and Home Assistant discovery enabled, bind four existing
+writable mappings with:
+
+```text
+miotFan PowerChannel SpeedChannel OscillationChannel AngleChannel
+```
+
+The binding creates a fan with power, percentage, and oscillation, plus a swing
+angle select on the same device. Power and oscillation must be boolean; speed
+must be an integer range starting at one or greater with a step of one. The
+angle mapping must provide between two and sixteen integer options. Invalid
+bindings, including those exceeding the discovery payload limit, leave the
+previous configuration unchanged. The transport remains generic: SIID/PIID
+values come from the selected mappings, not a device model.
+
+Discovery uses OpenBeken's usual prefix and MQTT availability topic, and the
+name, maker, and model set with `DeviceInfo`, if any. Commands use `miotSet`
+without MQTT retention. Setting fan percentage to zero turns power off; turning
+on with a percentage sends power before speed.
+
+Consecutive unsent writes to the bound speed mapping keep only the latest value.
+An in-flight write still completes its independent readback. Other property
+writes retain their order and separate speed updates, so coalescing cannot move
+a speed change across a power or mode change. This applies to both `miotSet` and
+channel commands while the fan binding is enabled.
+
+Optional enum, timer, and switch bindings extend the same device:
+
+```text
+miotFanEnum preset ModeChannel Label...
+miotFanEnum profile ProfileChannel Label...
+miotFanProfiles PresetLabel
+miotFanTimer DurationChannel RemainingChannel
+miotFanSwitch Channel Label
+```
+
+Enum bindings accept up to four distinct labels, ordered from the mapped integer
+minimum to maximum with unit steps. Use underscores for spaces in labels. Presets
+appear on the fan entity, alongside speed and oscillation; a profile is an associated
+select. Each binding must use distinct mappings.
+
+`miotFanProfiles` lists the profile labels among the presets in place of one preset
+label, and withdraws the profile select. Choosing a profile writes that preset's
+mode and the profile in one request, so the MCU applies and acknowledges them
+together. Run it after both enum bindings; changing either list undoes it. It
+refuses a profile label that matches another preset's. Home
+Assistant sends preset labels to `miotFanPreset Label`, which accepts the labels
+as listed, spaces included.
+
+`miotFanSwitch` adds up to four writable boolean mappings to the device as
+configuration switches, which Home Assistant lists under the device's
+configuration rather than on dashboards.
+
+Timer bindings require matching integer ranges starting at zero, with unit steps.
+Duration is writable and remaining time is read-only, both in minutes. Setting the
+timer requests the MCU's countdown; zero cancels it. Writes while powered off may be
+acknowledged without changing the MCU; readback remains authoritative.
+
+Home Assistant's standard fan popup exposes presets and oscillation. Angle, a
+separate profile select, timer, and remaining time use associated entities that can
+share one dashboard panel.
+
+The retained `<client-id>/miot/fan/get` JSON snapshot contains `power`, `speed`,
+`oscillation`, and `angle`, plus `mode`, `profile`, `timer`, and `remaining` for their
+optional bindings. With presets bound, `preset` holds the current preset's label, or
+the profile's when profiles are listed in its place. Each switch adds `s<Channel>`.
+It is published only after every bound mapping has MCU-confirmed values. A
+successful write result or a speculative local channel change does not establish
+confirmed state. Discovery and the latest confirmed snapshot are republished after
+MQTT reconnect. `miotFan off` or stopping the driver removes its retained discovery
+and state; mappings, bindings, and channel control remain available after
+`miotFan off`. Once `miotFan` enables the fan again, binding lines can run again; a
+switch bound again takes the new label.
+
+Confirmed updates are coalesced into one snapshot at the end of the quick tick.
+The slow tick retries pending publication; periodic reads remain a recovery
+fallback. Commands and write acknowledgments alone do not trigger publication.
+
+MQTT availability describes the module's broker connection, not MCU or motor
+health. Until readback arrives, a retained snapshot represents the last known
+MCU state.
+
 ## State and recovery
 
 Network replies use `uap` while the setup AP is active, `cloud` with station Wi-Fi
@@ -66,7 +150,7 @@ is retained when the MCU reports it. A malformed multi-property notification is
 rejected as a whole. Unknown notifications are acknowledged and ignored.
 
 The driver bounds its mappings, queue, and line buffer. A full queue rejects a new
-entry. A transaction timeout
+entry but permits replacing its last unsent fan speed. A transaction timeout
 schedules a read without retrying the write, because an error can still have
 side effects. Partial or oversized frames are discarded through the next CR. An
 MCU `model` announcement clears queued pre-reset commands and schedules fresh
