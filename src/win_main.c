@@ -205,6 +205,8 @@ void Win_DoUnitTests()
 {
 #if ENABLE_WIFI_SETUP
 	Test_WiFiSetup();
+	Test_WiFiSetupPage();
+	Test_CaptiveDNS();
 #endif
 	Test_LEDstrips();
 

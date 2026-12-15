@@ -124,11 +124,13 @@
     <ClCompile Include="src\httpclient\http_client.c" />
     <ClCompile Include="src\httpclient\utils_net.c" />
     <ClCompile Include="src\httpclient\utils_timer.c" />
+    <ClCompile Include="src\httpserver\captive_dns.c" />
     <ClCompile Include="src\httpserver\hass.c" />
     <ClCompile Include="src\httpserver\http_basic_auth.c" />
     <ClCompile Include="src\httpserver\http_fns.c" />
     <ClCompile Include="src\httpserver\http_tcp_server.c" />
     <ClCompile Include="src\httpserver\http_tcp_server_nonblocking.c" />
+    <ClCompile Include="src\httpserver\http_wifisetup.c" />
     <ClCompile Include="src\httpserver\json_interface.c" />
     <ClCompile Include="src\httpserver\new_http.c" />
     <ClCompile Include="src\httpserver\rest_interface.c" />
