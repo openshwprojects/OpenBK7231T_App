@@ -2601,6 +2601,28 @@ void MQTT_QueuePublishWithCommand(const char* topic, const char* channel, const 
 	MQTT_Mutex_Free();
 }
 
+int MQTT_GetQueuedPublishCount(void) {
+	return g_MqttPublishItemsQueued;
+}
+
+// Queue mutation and publication share the mutex, so cancellation cannot race a claimed item.
+bool MQTT_CancelQueuedPublish(const char* topic, const char* channel) {
+	MqttPublishItem_t* item;
+	if (!MQTT_Mutex_Take(500))
+		return false;
+	item = g_MqttPublishQueueHead;
+	while (item != NULL) {
+		if (!MQTT_QUEUE_ITEM_IS_REUSABLE(item) &&
+			!strcmp(item->topic, topic) && !strcmp(item->channel, channel)) {
+			MQTT_QUEUE_ITEM_SET_REUSABLE(item);
+			g_MqttPublishItemsQueued--;
+		}
+		item = item->next;
+	}
+	MQTT_Mutex_Free();
+	return true;
+}
+
 void MQTT_QueuePublish(const char* topic, const char* channel, const char* value, int flags) {
 	MQTT_QueuePublishWithCommand(topic, channel, value, flags, None);
 }
