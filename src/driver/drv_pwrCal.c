@@ -12,9 +12,9 @@ static float voltage_cal = 1;
 static float current_cal = 1;
 static float power_cal = 1;
 
-static int latest_raw_voltage;
+static float latest_raw_voltage;
 static float latest_raw_current;
-static int latest_raw_power;
+static float latest_raw_power;
 
 //#define PWRCAL_DEBUG
 
@@ -38,12 +38,13 @@ static commandResult_t Calibrate(const char *cmd, const char *args, float raw,
 	}
 
 
-    *cal = (cal_type == PWR_CAL_MULTIPLY ? real / raw : raw / real);
-    if (isnan(*cal) || ((*cal) > -VERY_SMALL_VAL && (*cal) < VERY_SMALL_VAL))
+    float candidate = (cal_type == PWR_CAL_MULTIPLY ? real / raw : raw / real);
+    if (!isfinite(candidate) || (candidate > -VERY_SMALL_VAL && candidate < VERY_SMALL_VAL))
     {
-        ADDLOG_ERROR(LOG_FEATURE_ENERGYMETER, "Calibration incorrect - value is zero");
+        ADDLOG_ERROR(LOG_FEATURE_ENERGYMETER, "Calibration incorrect - invalid coefficient");
         return CMD_RES_ERROR;
     }
+    *cal = candidate;
     CFG_SetPowerMeasurementCalibrationFloat(cfg_index, *cal);
 
 #ifdef PWRCAL_DEBUG
@@ -104,6 +105,18 @@ void PwrCal_Init(pwr_cal_type_t type, float default_voltage_cal,
 
 void PwrCal_Scale(int raw_voltage, float raw_current, int raw_power,
                   float *real_voltage, float *real_current, float *real_power) {
+    PwrCal_ScaleFloat(raw_voltage, raw_current, raw_power,
+                     real_voltage, real_current, real_power);
+}
+
+void PwrCal_ResetSamples(void) {
+    latest_raw_voltage = 0.0f;
+    latest_raw_current = 0.0f;
+    latest_raw_power = 0.0f;
+}
+
+void PwrCal_ScaleFloat(float raw_voltage, float raw_current, float raw_power,
+                      float *real_voltage, float *real_current, float *real_power) {
     latest_raw_voltage = raw_voltage;
     latest_raw_current = raw_current;
     latest_raw_power = raw_power;
