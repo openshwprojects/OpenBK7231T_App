@@ -1339,6 +1339,10 @@ typedef unsigned char byte;
 int wal_stricmp(const char *a, const char *b) ;
 #undef stricmp
 #define stricmp wal_stricmp
+#if PLATFORM_W800
+// SDK strdup uses tls_mem_alloc. OBK callers release their copies with free().
+#define strdup OBK_strdup
+#endif
 char *strdup(const char *s);
 
 #endif
