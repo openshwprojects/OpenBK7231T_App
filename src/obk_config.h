@@ -149,6 +149,7 @@
 
 #define ENABLE_DRIVER_MIOT					1
 #define ENABLE_WIFI_SETUP					1
+#define ENABLE_DEVICE_INFO					1
 
 #if LINUX
 
@@ -233,6 +234,7 @@
 #elif PLATFORM_BL602
 
 #define ENABLE_DRIVER_MIOT					1
+#define ENABLE_DEVICE_INFO					1
 
 // builds on the classic SDK's wifi_mgmr calls and status codes
 #if !PLATFORM_BL_NEW
