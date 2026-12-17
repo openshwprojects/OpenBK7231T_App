@@ -93,3 +93,17 @@ if [ "$found" != 1 ] || grep -q '^#define MEM_SIZE  *(8\*1024)$' "$LWIPOPTS"; th
 	echo "PREBUILD BL602: ERROR $LWIPOPTS has $found of 1 expected 14 KB MEM_SIZE define"
 	exit 1
 fi
+
+# lwIP never accepts a connection from a port it still holds in TIME_WAIT, for up to 2 minutes.
+# Linux can reuse a source port within seconds, and that client then waits until it times out.
+LWIP_DIFF="platforms/BL602/lwip_reopen_time_wait.diff"
+if git -C sdk/OpenBL602 apply --reverse --check - < "$LWIP_DIFF" 2>/dev/null; then
+	echo "PREBUILD BL602: lwIP already reopens connections in TIME_WAIT"
+elif git -C sdk/OpenBL602 apply - < "$LWIP_DIFF"; then
+	echo "PREBUILD BL602: letting lwIP reopen connections in TIME_WAIT"
+fi
+# git apply exits 0 without changing anything when the SDK is a plain directory inside another repository.
+if ! grep -q 'RFC 1122 4.2.2.13' sdk/OpenBL602/components/network/lwip/src/core/tcp_in.c; then
+	echo "PREBUILD BL602: ERROR $LWIP_DIFF was not applied to the SDK"
+	exit 1
+fi
