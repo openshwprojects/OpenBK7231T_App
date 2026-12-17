@@ -107,3 +107,40 @@ if ! grep -q 'RFC 1122 4.2.2.13' sdk/OpenBL602/components/network/lwip/src/core/
 	echo "PREBUILD BL602: ERROR $LWIP_DIFF was not applied to the SDK"
 	exit 1
 fi
+
+# The closed Wi-Fi library resets the radio when a data frame waits 200 ms to be sent, losing packets.
+# With 2 s, 5 minutes of pings went from 134 resets and 4.1% lost to no resets and 0.3% lost,
+# but took 68 ms on average instead of 46 ms, since a frame that waits now holds up the ones behind it.
+# The limit is a constant in txl_payload_handle_backup and the first entry of TX_TIMEOUT, both in txl_cntrl.o.
+# Management frames share the constant, so one entering an idle queue also gets 2 s.
+WIFI_LIB="sdk/OpenBL602/components/network/wifi/lib/libwifi.a"
+WIFI_LIB_200MS="5d28101ba35eef2a6350f2dc1136da54bbca5d92149c69250e224ca8a32eefc1"
+WIFI_LIB_2S="597afd8a38a5ea71f64a93ab4bed3abb6041cf086d39d45650a7190fea627004"
+
+sha256_of() {
+	sha256sum "$1" | cut -d ' ' -f 1
+}
+
+poke() {
+	printf "$3" | dd of="$1" bs=1 seek="$2" conv=notrunc 2>/dev/null
+}
+
+if ! command -v sha256sum >/dev/null; then
+	echo "PREBUILD BL602: ERROR sha256sum is needed to check $WIFI_LIB"
+	exit 1
+fi
+if [ "$(sha256_of "$WIFI_LIB")" = "$WIFI_LIB_200MS" ]; then
+	echo "PREBUILD BL602: raising the Wi-Fi transmit limit to 2 s"
+	cp "$WIFI_LIB" "$WIFI_LIB.new"
+	poke "$WIFI_LIB.new" 1992906 '\267\213\036\000' # lui s7,0x1e8
+	poke "$WIFI_LIB.new" 1992942 '\223\213\013\110' # addi s7,s7,1152
+	poke "$WIFI_LIB.new" 1996328 '\200\204\036\000' # TX_TIMEOUT[0] = 2000000 us
+	if [ "$(sha256_of "$WIFI_LIB.new")" != "$WIFI_LIB_2S" ]; then
+		echo "PREBUILD BL602: ERROR patching a copy of $WIFI_LIB gave an unexpected result"
+		exit 1
+	fi
+	mv "$WIFI_LIB.new" "$WIFI_LIB"
+elif [ "$(sha256_of "$WIFI_LIB")" != "$WIFI_LIB_2S" ]; then
+	echo "PREBUILD BL602: ERROR unknown $WIFI_LIB; if the SDK updated it, redo or drop this patch"
+	exit 1
+fi
