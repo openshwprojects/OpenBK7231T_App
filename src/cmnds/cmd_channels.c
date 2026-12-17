@@ -499,6 +499,7 @@ static commandResult_t CMD_FriendlyName(const void *context, const char *cmd, co
 	return CMD_RES_OK;
 }
 
+#if ENABLE_DEVICE_INFO
 // 32 is the SSID limit, and plenty for a hostname.
 #define MAC_NAME_MAX 32
 #define MAC_NAME_SUFFIX "%s"
@@ -609,6 +610,8 @@ static commandResult_t CMD_DeviceInfo(const void *context, const char *cmd, cons
 	strcpy_safe(target, value, size);
 	return CMD_RES_OK;
 }
+#endif
+
 static commandResult_t CMD_FullBootTime(const void *context, const char *cmd, const char *args, int cmdFlags) {
 	int v;
 	Tokenizer_TokenizeString(args, 0);
@@ -700,11 +703,13 @@ void CMD_InitChannelCommands(){
 	//cmddetail:"fn":"CMD_FriendlyName","file":"cmnds/cmd_channels.c","requires":"",
 	//cmddetail:"examples":""}
 	CMD_RegisterCommand("FriendlyName", CMD_FriendlyName, NULL);
+#if ENABLE_DEVICE_INFO
 	//cmddetail:{"name":"DeviceInfo","args":"name|model|manufacturer|setupAP|hostname [Value]",
 	//cmddetail:"descr":"Sets what Home Assistant shows for the device, the open access point's name, or the network hostname, without saving it; run it from autoexec.bat. In setupAP and hostname, %s stands for the last 8 hex digits of the MAC. A new hostname applies when OpenBeken next connects to Wi-Fi; with fast connect (flag 37), the connection at boot keeps the default. A hostname overrides flag 29. An empty value restores the default; no value prints the current one.",
 	//cmddetail:"fn":"CMD_DeviceInfo","file":"cmnds/cmd_channels.c","requires":"",
 	//cmddetail:"examples":"DeviceInfo setupAP Xiaomi-Fan-p45-%s"}
 	CMD_RegisterCommand("DeviceInfo", CMD_DeviceInfo, NULL);
+#endif
 	//cmddetail:{"name":"PinDeepSleep","args":"[OptionalTimerForWakeup]",
 	//cmddetail:"descr":"Starts a pin deep sleep (deep sleep that can be interrupted by external IO events like a button press). The argument is an optional extra time to wake up also by timer. See [tutorial](https://www.elektroda.com/rtvforum/topic4041971.html)",
 	//cmddetail:"fn":"CMD_PinDeepSleep","file":"cmnds/cmd_channels.c","requires":"",

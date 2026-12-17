@@ -357,12 +357,20 @@ commandResult_t RepeatingEvents_Cmd_ClearRepeatingEvents(const void* context, co
 commandResult_t CMD_resetSVM(const void* context, const char* cmd, const char* args, int cmdFlags);
 int RepeatingEvents_GetActiveCount();
 
+#if ENABLE_DEVICE_INFO
 // set with the DeviceInfo command, falling back to the saved names and platform constants
 const char *DeviceInfo_GetName(void);
 const char *DeviceInfo_GetModel(void);
 const char *DeviceInfo_GetManufacturer(void);
 const char *DeviceInfo_GetSetupAPName(void);
 const char *DeviceInfo_GetHostName(void);
+#else
+#define DeviceInfo_GetName() CFG_GetShortDeviceName()
+#define DeviceInfo_GetModel() PLATFORM_MCU_NAME
+#define DeviceInfo_GetManufacturer() MANUFACTURER
+#define DeviceInfo_GetSetupAPName() CFG_GetDeviceName()
+#define DeviceInfo_GetHostName() CFG_GetOpenBekenHostName()
+#endif
 
 
 #endif // __CMD_PUBLIC_H__
