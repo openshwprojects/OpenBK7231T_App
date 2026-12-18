@@ -1,8 +1,8 @@
-name: Build App
+name: Recover RTL8196C compiler (temporary)
 on:
   push:
-    branches:
-      - '**'
+    branches-ignore:
+      - rescue-mips-toolchain
   pull_request:
     branches: 
       - '**'
@@ -12,7 +12,45 @@ env:
   APP_NAME: ${{ github.event.repository.name }}
 
 jobs:
+  recover-mips:
+    if: github.event_name == 'pull_request' && github.repository == 'openshwprojects/OpenBK7231T_App' && github.head_ref == 'rescue-mips-toolchain'
+    runs-on: ubuntu-22.04
+    permissions: {}
+    timeout-minutes: 10
+    env:
+      GITHUB_TOKEN: ''
+    steps:
+      - name: Restore the RTL8196C compiler only
+        uses: actions/cache/restore@v5
+        with:
+          path: sdk/mips-mti-elf
+          key: codescape-mips-mti-elf-2019.09-03-newlib-inc
+          fail-on-cache-miss: true
+
+      - name: Check and archive the compiler without running it
+        run: |
+          set -euo pipefail
+          cd sdk/mips-mti-elf
+          root=mips-mti-elf/2019.09-03
+          test -x "$root/bin/mips-mti-elf-gcc"
+          test -f "$root/mips-mti-elf/include/string.h"
+          tar -czf "$RUNNER_TEMP/mips-mti-elf.tar.gz" "$root"
+          cd "$RUNNER_TEMP"
+          sha256sum mips-mti-elf.tar.gz | tee mips-mti-elf.tar.gz.sha256
+
+      - name: Upload the recovered compiler and checksum
+        uses: actions/upload-artifact@v6
+        with:
+          name: mips-mti-elf
+          path: |
+            ${{ runner.temp }}/mips-mti-elf.tar.gz
+            ${{ runner.temp }}/mips-mti-elf.tar.gz.sha256
+          compression-level: 0
+          retention-days: 30
+          if-no-files-found: error
+
   refs:
+    if: github.head_ref != 'rescue-mips-toolchain'
     name: Prepare CI Environment
     runs-on: ubuntu-22.04
     outputs:
