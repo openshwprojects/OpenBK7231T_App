@@ -38,26 +38,19 @@ int fd_console = -1;
 
 static void console_cb_read(int fd, void* param)
 {
-	char buffer[64];  /* adapt to usb cdc since usb fifo is 64 bytes */
+	char buffer[64 + 1];
 	int ret;
 	int i;
 
-	ret = aos_read(fd, buffer, sizeof(buffer));
+	ret = aos_read(fd, buffer, sizeof(buffer) - 1);
 	if(ret > 0)
 	{
-		if(ret < sizeof(buffer))
+		fd_console = fd;
+		buffer[ret] = 0;
+		addLogAdv(LOG_DEBUG, LOG_FEATURE_ENERGYMETER, "BL602 received: %s", buffer);
+		for(i = 0; i < ret; i++)
 		{
-			fd_console = fd;
-			buffer[ret] = 0;
-			addLogAdv(LOG_DEBUG, LOG_FEATURE_ENERGYMETER, "BL602 received: %s", buffer);
-			for(i = 0; i < ret; i++)
-			{
-				UART_AppendByteToReceiveRingBuffer(buffer[i]);
-			}
-		}
-		else
-		{
-			printf("-------------BUG from aos_read for ret\r\n");
+			UART_AppendByteToReceiveRingBuffer(buffer[i]);
 		}
 	}
 }
