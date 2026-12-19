@@ -70,6 +70,22 @@ void CMD_Init_Delayed();
 void CMD_FreeAllCommands();
 void CMD_RunUartCmndIfRequired();
 command_t*CMD_RegisterCommand(const char* name, commandHandler_t handler, void* context);
+// Keeps a registered command's arguments, such as a password, out of the log.
+void CMD_MarkSensitive(const char* name);
+#define CMD_REDACTED_LINE_SIZE 64
+// Returns the line itself, or a copy in buffer with
+// everything after the first sensitive command's name masked.
+// Nested command lines, as in backlog or addRepeatingEvent, are searched too.
+const char* CMD_RedactForLog(const char* line, char* buffer, int bufferSize);
+#if ENABLE_NET_DIAG
+void CMD_InitNetDiag(void);
+// set by "NetDiag http 1" to log each HTTP connection
+extern int g_netDiagHttp;
+void NetDiag_CountSend(int fd, int sent);
+// returns the counts since the last take and clears them;
+// -1 for an fd out of range
+void NetDiag_TakeSends(int fd, int *bytes, int *calls, int *failures);
+#endif
 commandResult_t CMD_ExecuteCommand(const char* s, int cmdFlags);
 commandResult_t CMD_ExecuteCommandArgs(const char* cmd, const char* args, int cmdFlags);
 // like a strdup, but will expand constants.
@@ -340,6 +356,19 @@ commandResult_t CMD_ClearAllHandlers(const void* context, const char* cmd, const
 commandResult_t RepeatingEvents_Cmd_ClearRepeatingEvents(const void* context, const char* cmd, const char* args, int cmdFlags);
 commandResult_t CMD_resetSVM(const void* context, const char* cmd, const char* args, int cmdFlags);
 int RepeatingEvents_GetActiveCount();
+
+#if ENABLE_DEVICE_INFO
+// set with the DeviceInfo command, falling back to the saved names and platform constants
+const char *DeviceInfo_GetName(void);
+const char *DeviceInfo_GetModel(void);
+const char *DeviceInfo_GetManufacturer(void);
+const char *DeviceInfo_GetSetupAPName(void);
+#else
+#define DeviceInfo_GetName() CFG_GetShortDeviceName()
+#define DeviceInfo_GetModel() PLATFORM_MCU_NAME
+#define DeviceInfo_GetManufacturer() MANUFACTURER
+#define DeviceInfo_GetSetupAPName() CFG_GetDeviceName()
+#endif
 
 
 #endif // __CMD_PUBLIC_H__

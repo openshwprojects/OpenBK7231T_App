@@ -203,6 +203,14 @@ void Test_PartitionSearch()
 }
 void Win_DoUnitTests()
 {
+#if ENABLE_DRIVER_MIOT
+	Test_MIoT();
+#endif
+#if ENABLE_WIFI_SETUP
+	Test_WiFiSetup();
+	Test_WiFiSetupPage();
+	Test_CaptiveDNS();
+#endif
 	Test_LEDstrips();
 
 	// SELFTEST_ASSERT_EXPRESSION("sqrt(4)", 2)

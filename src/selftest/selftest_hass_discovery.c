@@ -2,6 +2,7 @@
 
 #include "selftest_local.h"
 #include "../driver/drv_bl_shared.h"
+#include "../hal/hal_wifi.h"
 
 void CheckForCommonVars() {
 
@@ -526,6 +527,49 @@ void Test_HassDiscovery_SpecialChar() {
 	SELFTEST_ASSERT(0xC6 == ((byte*)fullName)[3]);
 }
 
+void Test_HassDiscovery_DeviceInfo() {
+	unsigned char mac[6];
+	char expected[33];
+
+	SIM_ClearOBK("WinInfoTest");
+	SIM_ClearAndPrepareForMQTTTesting("testDeviceInfo", "bekens");
+	CFG_SetShortDeviceName("WinInfoTest");
+	CFG_SetDeviceName("Windows Info Test");
+	PIN_SetPinRoleForPinIndex(9, IOR_Relay);
+	PIN_SetPinChannelForPinIndex(9, 1);
+
+	CMD_ExecuteCommand("DeviceInfo name \"Tower Fan\"", 0);
+	CMD_ExecuteCommand("DeviceInfo model \"Smart Tower Fan 2 (xiaomi.fan.p45)\"", 0);
+	CMD_ExecuteCommand("DeviceInfo manufacturer Xiaomi", 0);
+	SIM_ClearMQTTHistory();
+	CMD_ExecuteCommand("scheduleHADiscovery 1", 0);
+	Sim_RunSeconds(5, false);
+	SELFTEST_ASSERT_HAS_MQTT_JSON_SENT("homeassistant", true);
+	SELFTEST_ASSERT_JSON_VALUE_STRING("dev", "name", "Tower Fan");
+	SELFTEST_ASSERT_JSON_VALUE_STRING("dev", "mdl", "Smart Tower Fan 2 (xiaomi.fan.p45)");
+	SELFTEST_ASSERT_JSON_VALUE_STRING("dev", "mf", "Xiaomi");
+	// Home Assistant keeps tracking the device and its entities by the long name.
+	SELFTEST_ASSERT_JSON_VALUE_STRING(0, "uniq_id", "Windows_Info_Test_relay_1");
+
+	SELFTEST_ASSERT_STRING(DeviceInfo_GetSetupAPName(), "Windows Info Test");
+	CMD_ExecuteCommand("DeviceInfo setupAP Xiaomi-Fan-p45-%s", 0);
+	WiFI_GetMacAddress((char *)mac);
+	snprintf(expected, sizeof(expected), "Xiaomi-Fan-p45-%02X%02X%02X%02X", mac[2], mac[3], mac[4], mac[5]);
+	SELFTEST_ASSERT_STRING(DeviceInfo_GetSetupAPName(), expected);
+	// 26 characters plus the 8-digit suffix would not fit a 32-byte SSID.
+	SELFTEST_ASSERT(CMD_ExecuteCommand("DeviceInfo setupAP Xiaomi-Smart-Tower-Fan-2-%s", 0) == CMD_RES_BAD_ARGUMENT);
+	SELFTEST_ASSERT_STRING(DeviceInfo_GetSetupAPName(), expected);
+
+	CMD_ExecuteCommand("DeviceInfo name \"\"", 0);
+	CMD_ExecuteCommand("DeviceInfo model \"\"", 0);
+	CMD_ExecuteCommand("DeviceInfo manufacturer \"\"", 0);
+	CMD_ExecuteCommand("DeviceInfo setupAP \"\"", 0);
+	SELFTEST_ASSERT_STRING(DeviceInfo_GetName(), "WinInfoTest");
+	SELFTEST_ASSERT_STRING(DeviceInfo_GetModel(), PLATFORM_MCU_NAME);
+	SELFTEST_ASSERT_STRING(DeviceInfo_GetManufacturer(), MANUFACTURER);
+	SELFTEST_ASSERT_STRING(DeviceInfo_GetSetupAPName(), "Windows Info Test");
+}
+
 void Test_HassDiscovery() {
     Test_HassDiscovery_SpecialChar();
 	Test_HassDiscovery_SHTSensor();
@@ -548,6 +592,7 @@ void Test_HassDiscovery() {
 	Test_HassDiscovery_DHT11();
 	Test_HassDiscovery_digitalInput();
 	Test_HassDiscovery_digitalInputNoAVTY();
+	Test_HassDiscovery_DeviceInfo();
 }
 
 

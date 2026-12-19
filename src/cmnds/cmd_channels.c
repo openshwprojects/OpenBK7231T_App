@@ -7,6 +7,7 @@
 #include <ctype.h>
 #include "cmd_local.h"
 #include "../hal/hal_flashVars.h"
+#include "../hal/hal_wifi.h"
 
 // bit mask telling which channels are hidden from HTTP
 // If given bit is set, then given channel is hidden
@@ -497,6 +498,97 @@ static commandResult_t CMD_FriendlyName(const void *context, const char *cmd, co
 	}
 	return CMD_RES_OK;
 }
+
+#if ENABLE_DEVICE_INFO
+#define SETUP_AP_NAME_MAX 32
+#define SETUP_AP_SUFFIX "%s"
+#define SETUP_AP_SUFFIX_LENGTH 8
+
+// Not saved: the startup script sets them on every boot,
+// and the long name stays Home Assistant's identifier for the device.
+static char g_deviceInfoName[64];
+static char g_deviceInfoModel[64];
+static char g_deviceInfoManufacturer[32];
+static char g_deviceInfoSetupAP[SETUP_AP_NAME_MAX + 1];
+
+const char *DeviceInfo_GetName(void) {
+	return *g_deviceInfoName ? g_deviceInfoName : CFG_GetShortDeviceName();
+}
+
+const char *DeviceInfo_GetModel(void) {
+	return *g_deviceInfoModel ? g_deviceInfoModel : PLATFORM_MCU_NAME;
+}
+
+const char *DeviceInfo_GetManufacturer(void) {
+	return *g_deviceInfoManufacturer ? g_deviceInfoManufacturer : MANUFACTURER;
+}
+
+const char *DeviceInfo_GetSetupAPName(void) {
+	static char name[SETUP_AP_NAME_MAX + 1];
+	unsigned char mac[6];
+	const char *suffix;
+
+	if (*g_deviceInfoSetupAP == 0) {
+		return CFG_GetDeviceName();
+	}
+	suffix = strstr(g_deviceInfoSetupAP, SETUP_AP_SUFFIX);
+	if (suffix == NULL) {
+		return g_deviceInfoSetupAP;
+	}
+	WiFI_GetMacAddress((char *)mac);
+	// the same four bytes the default names end in
+	snprintf(name, sizeof(name), "%.*s%02X%02X%02X%02X%s", (int)(suffix - g_deviceInfoSetupAP), g_deviceInfoSetupAP,
+		mac[2], mac[3], mac[4], mac[5], suffix + strlen(SETUP_AP_SUFFIX));
+	return name;
+}
+
+static commandResult_t CMD_DeviceInfo(const void *context, const char *cmd, const char *args, int cmdFlags) {
+	const char *field;
+	const char *value;
+	char *target;
+	int size;
+	size_t length;
+
+	Tokenizer_TokenizeString(args, TOKENIZER_ALLOW_QUOTES);
+	if (Tokenizer_CheckArgsCountAndPrintWarning(cmd, 1)) {
+		return CMD_RES_NOT_ENOUGH_ARGUMENTS;
+	}
+	field = Tokenizer_GetArg(0);
+	if (!stricmp(field, "name")) {
+		target = g_deviceInfoName;
+		size = sizeof(g_deviceInfoName);
+	} else if (!stricmp(field, "model")) {
+		target = g_deviceInfoModel;
+		size = sizeof(g_deviceInfoModel);
+	} else if (!stricmp(field, "manufacturer")) {
+		target = g_deviceInfoManufacturer;
+		size = sizeof(g_deviceInfoManufacturer);
+	} else if (!stricmp(field, "setupAP")) {
+		target = g_deviceInfoSetupAP;
+		size = sizeof(g_deviceInfoSetupAP);
+	} else {
+		ADDLOG_ERROR(LOG_FEATURE_CMD, "DeviceInfo: unknown field %s", field);
+		return CMD_RES_BAD_ARGUMENT;
+	}
+	if (Tokenizer_GetArgsCount() == 1) {
+		ADDLOG_INFO(LOG_FEATURE_CMD, "DeviceInfo %s is %s", field, target == g_deviceInfoSetupAP
+			? DeviceInfo_GetSetupAPName() : *target ? target : "the default");
+		return CMD_RES_OK;
+	}
+	value = Tokenizer_GetArg(1);
+	length = strlen(value);
+	if (target == g_deviceInfoSetupAP && strstr(value, SETUP_AP_SUFFIX)) {
+		length += SETUP_AP_SUFFIX_LENGTH - strlen(SETUP_AP_SUFFIX);
+	}
+	if (length >= (size_t)size) {
+		ADDLOG_ERROR(LOG_FEATURE_CMD, "DeviceInfo: %s takes at most %i characters", field, size - 1);
+		return CMD_RES_BAD_ARGUMENT;
+	}
+	strcpy_safe(target, value, size);
+	return CMD_RES_OK;
+}
+#endif
+
 static commandResult_t CMD_FullBootTime(const void *context, const char *cmd, const char *args, int cmdFlags) {
 	int v;
 	Tokenizer_TokenizeString(args, 0);
@@ -588,6 +680,13 @@ void CMD_InitChannelCommands(){
 	//cmddetail:"fn":"CMD_FriendlyName","file":"cmnds/cmd_channels.c","requires":"",
 	//cmddetail:"examples":""}
 	CMD_RegisterCommand("FriendlyName", CMD_FriendlyName, NULL);
+#if ENABLE_DEVICE_INFO
+	//cmddetail:{"name":"DeviceInfo","args":"name|model|manufacturer|setupAP [Value]",
+	//cmddetail:"descr":"Sets what Home Assistant shows for the device, or the open access point's name, without saving it; run it from autoexec.bat. In setupAP, %s stands for the last 8 hex digits of the MAC. An empty value restores the default; no value prints the current one.",
+	//cmddetail:"fn":"CMD_DeviceInfo","file":"cmnds/cmd_channels.c","requires":"",
+	//cmddetail:"examples":"DeviceInfo setupAP Xiaomi-Fan-p45-%s"}
+	CMD_RegisterCommand("DeviceInfo", CMD_DeviceInfo, NULL);
+#endif
 	//cmddetail:{"name":"PinDeepSleep","args":"[OptionalTimerForWakeup]",
 	//cmddetail:"descr":"Starts a pin deep sleep (deep sleep that can be interrupted by external IO events like a button press). The argument is an optional extra time to wake up also by timer. See [tutorial](https://www.elektroda.com/rtvforum/topic4041971.html)",
 	//cmddetail:"fn":"CMD_PinDeepSleep","file":"cmnds/cmd_channels.c","requires":"",

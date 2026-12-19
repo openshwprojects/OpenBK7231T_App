@@ -41,6 +41,17 @@ static char g_dnsStr[16] = "unknown";
 
 static int g_bAccessPointMode = 0;
 static void (*g_wifiStatusCallback)(int code);
+#if ENABLE_WIFI_SETUP
+#define STA_FAILURE_NONE (-1)
+#define STA_FAILURE_NO_IP (-2)
+// a WLAN_FW_* status code from the last disconnect, or one of the values above
+static int g_staFailureCode = STA_FAILURE_NONE;
+// the IEEE 802.11 reason code that came with it
+static int g_staFailureReason;
+// IEEE 802.11 reason 15, sent by an access point
+// that cannot verify the handshake's password
+#define IEEE80211_REASON_4WAY_HANDSHAKE_TIMEOUT 15
+#endif
 
 extern bool g_powersave;
 __attribute__((aligned(32))) static obkFastConnectData_t fcdata = { 0 };
@@ -231,6 +242,9 @@ static void wifi_event_handler(input_event_t* event, void* private_data)
 			break;
 		case CODE_WIFI_ON_GOT_IP:
 		{
+#if ENABLE_WIFI_SETUP
+			g_staFailureCode = STA_FAILURE_NONE;
+#endif
 #if !PLATFORM_BL616
 			if(g_wifiStatusCallback != 0)
 			{
@@ -273,6 +287,32 @@ static void wifi_event_handler(input_event_t* event, void* private_data)
 #endif
 		case CODE_WIFI_ON_DISCONNECT:
 		{
+#if ENABLE_WIFI_SETUP
+			if(code != CODE_WIFI_ON_DISCONNECT)
+			{
+				g_staFailureCode = STA_FAILURE_NO_IP;
+			}
+			// wifi_mgmr posts the disconnect with its status code as the event value;
+			// a disconnect or abort that this module asked for would hide the failure before it
+			else switch(event->value)
+			{
+				case WLAN_FW_DISCONNECT_BY_USER_WITH_DEAUTH:
+				case WLAN_FW_DISCONNECT_BY_USER_NO_DEAUTH:
+				case WLAN_FW_CONNECT_ABORT_BY_USER_WITH_DEAUTH:
+				case WLAN_FW_CONNECT_ABORT_BY_USER_NO_DEAUTH:
+				case WLAN_FW_CONNECT_ABORT_WHEN_JOINING_NETWORK:
+				case WLAN_FW_CONNECT_ABORT_WHEN_SCANNING:
+					break;
+				default:
+				{
+					uint16_t status, reason;
+					wifi_mgmr_conn_result_get(&status, &reason);
+					g_staFailureCode = (int)event->value;
+					g_staFailureReason = reason;
+					break;
+				}
+			}
+#endif
 #if !PLATFORM_BL616
 			if(g_wifiStatusCallback != 0)
 			{
@@ -293,7 +333,13 @@ void HAL_WiFi_SetupStatusCallback(void (*cb)(int code))
 	g_wifiStatusCallback = cb;
 
 #if !PLATFORM_BL_NEW
-	aos_register_event_filter(EV_WIFI, wifi_event_handler, NULL);
+	// every registration adds a filter, and each one delivers every event again
+	static bool registered = false;
+	if(!registered)
+	{
+		aos_register_event_filter(EV_WIFI, wifi_event_handler, NULL);
+		registered = true;
+	}
 #endif
 }
 
@@ -317,18 +363,29 @@ void HAL_ConnectToWiFi(const char* ssid, const char* psk, obkStaticIP_t* ip)
 	}
 	struct netif* netif = wifi_mgmr_sta_netif_get();
 	netif_set_hostname(netif, CFG_GetOpenBekenHostName());
+#if ENABLE_WIFI_SETUP
+	g_staFailureCode = STA_FAILURE_NONE;
+	g_staFailureReason = 0;
+	// undoes HAL_StopWiFiStation
+	wifi_mgmr_sta_autoconnect_enable();
+#endif
 
 #if PLATFORM_BL602
 	if(g_powersave) wifi_mgmr_sta_ps_exit();
 
 	wifi_interface_t wifi_interface = wifi_mgmr_sta_enable();
-	wifi_mgmr_sta_connect_mid(wifi_interface,
+	// the SDK refuses an empty password; an open network needs NULL
+	if (wifi_mgmr_sta_connect_mid(&wifi_interface,
 		(char*)ssid,
-		(char*)psk,
+		*psk ? (char*)psk : NULL,
 		NULL, NULL,
 		0, 0,
 		ip->localIPAddr[0] == 0 ? 1 : 0,
-		WIFI_CONNECT_PMF_CAPABLE);
+		WIFI_CONNECT_PMF_CAPABLE) < 0)
+	{
+		ADDLOG_ERROR(LOG_FEATURE_GENERAL, "WiFi connect refused: the name must be at most 32 characters, "
+			"and the password empty, 5, or 8-63 characters");
+	}
 #else
 	wifi_sta_connect((char*)ssid, (char*)psk, NULL, NULL, 1, 0, 0, ip->localIPAddr[0] == 0 ? 1 : 0);
 #endif
@@ -376,6 +433,86 @@ int HAL_SetupWiFiOpenAccessPoint(const char* ssid)
 #endif
 	return 0;
 }
+
+#if ENABLE_WIFI_SETUP
+void HAL_StopWiFiOpenAccessPoint(void)
+{
+	wifi_mgmr_ap_stop(NULL);
+	g_bAccessPointMode = 0;
+}
+
+void HAL_StopWiFiStation(void)
+{
+	// after a plain disconnect, wifi_mgmr kept retrying every 9 s,
+	// even with the access point back up
+	wifi_mgmr_sta_autoconnect_disable();
+	wifi_mgmr_sta_disconnect();
+	// to idle: wifi_mgmr holds scans pending in its disconnected state
+	wifi_mgmr_sta_disable(NULL);
+}
+
+HALWifiFailure_t HAL_GetWiFiFailureReason(void)
+{
+	switch(g_staFailureCode)
+	{
+		case STA_FAILURE_NONE:
+			return WIFI_FAILURE_NONE;
+		case WLAN_FW_DEAUTH_BY_AP_WHEN_NOT_CONNECTION:
+			return g_staFailureReason == IEEE80211_REASON_4WAY_HANDSHAKE_TIMEOUT ?
+				WIFI_FAILURE_WRONG_PASSWORD : WIFI_FAILURE_OTHER;
+		case WLAN_FW_4WAY_HANDSHAKE_ERROR_PSK_TIMEOUT_FAILURE:
+			return WIFI_FAILURE_WRONG_PASSWORD;
+		case WLAN_FW_SCAN_NO_BSSID_AND_CHANNEL:
+			return WIFI_FAILURE_NOT_FOUND;
+		default:
+			return WIFI_FAILURE_OTHER;
+	}
+}
+
+int HAL_GetWiFiFailureCode(void)
+{
+	return g_staFailureCode;
+}
+
+static volatile bool g_scanDone;
+static void (*g_scanFound)(const char *ssid, int rssi, void *context);
+static void *g_scanContext;
+
+static void HAL_OnWiFiScanDone(void *data, void *param)
+{
+	g_scanDone = true;
+}
+
+// Not wifi_mgmr_all_ap_scan: it waits forever on a scan that wifi_mgmr
+// keeps pending while the station connects or sits disconnected.
+int HAL_StartWiFiScan(void)
+{
+	g_scanDone = false;
+	if(wifi_mgmr_scan(NULL, HAL_OnWiFiScanDone) != 0)
+	{
+		ADDLOG_ERROR(LOG_FEATURE_GENERAL, "WiFi scan could not start");
+		return 0;
+	}
+	return 1;
+}
+
+static void HAL_OnWiFiScanItem(wifi_mgmr_ap_item_t *env, uint32_t *param1, wifi_mgmr_ap_item_t *item)
+{
+	g_scanFound(item->ssid, item->rssi, g_scanContext);
+}
+
+int HAL_ReadWiFiScan(void (*found)(const char *ssid, int rssi, void *context), void *context)
+{
+	if(!g_scanDone)
+	{
+		return 0;
+	}
+	g_scanFound = found;
+	g_scanContext = context;
+	wifi_mgmr_scan_ap_all(NULL, NULL, HAL_OnWiFiScanItem);
+	return 1;
+}
+#endif
 
 #if PLATFORM_BL602
 void HAL_FastConnectToWiFi(const char* oob_ssid, const char* connect_key, obkStaticIP_t* ip)
