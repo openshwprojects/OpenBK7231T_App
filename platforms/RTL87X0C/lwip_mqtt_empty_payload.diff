@@ -1,0 +1,16 @@
+--- a/component/common/network/lwip/lwip_v2.0.2/src/apps/mqtt/mqtt.c
++++ b/component/common/network/lwip/lwip_v2.0.2/src/apps/mqtt/mqtt.c
+@@ -684,8 +684,12 @@
+       topic = var_hdr_payload + 2;
+       after_topic = 2 + topic_len;
+-      /* Check length, add one byte even for QoS 0 so that zero termination will fit */
+-      if ((after_topic + (qos? 2 : 1)) > length) {
++      /* Backport of lwIP commit eea95459 (lwIP >= 2.1.0): the message must hold
++         the topic (and packet id for QoS > 0); the extra byte for the zero
++         terminator only has to fit in rx_buffer. Without this, a QoS 0 PUBLISH
++         with an empty payload (after_topic == length) drops the connection. */
++      if (((after_topic + (qos ? 2U : 0U)) > length) ||
++          ((after_topic + (qos ? 2U : 1U)) > (u16_t)(sizeof(client->rx_buffer) - fixed_hdr_idx))) {
+         LWIP_DEBUGF(MQTT_DEBUG_WARN,("mqtt_message_received: Receive buffer can not fit topic + pkt_id\n"));
+         goto out_disconnect;
+       }
