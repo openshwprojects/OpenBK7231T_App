@@ -630,6 +630,9 @@
 // Active (connectable) BT proxy: GATT connect/discover/read/write/notify
 #define ENABLE_BT_PROXY_GATT					1
 #endif
+#if PLATFORM_RTL8720D
+#define ENABLE_BT_PROXY_GATT					1
+#endif
 
 #elif PLATFORM_ECR6600
 

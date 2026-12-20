@@ -84,7 +84,11 @@ void HAL_BTProxy_RegisterCommands(void);
 // the platform BT task. Results come back via the ESPHome_API_BT_* callbacks
 // (drv_esphome_api.h), always from the BT task.
 // ---------------------------------------------------------------------------
+#if PLATFORM_RTL8720D
+#define BT_PROXY_GATT_MAX_LINKS 4
+#else
 #define BT_PROXY_GATT_MAX_LINKS 2
+#endif
 
 typedef struct
 {

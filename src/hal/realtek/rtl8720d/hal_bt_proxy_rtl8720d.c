@@ -1212,8 +1212,8 @@ static void hal_bt_task(void* p_param)
 	le_get_gap_param(GAP_PARAM_DEV_STATE, &new_state);
 	if(new_state.gap_init_state != GAP_INIT_STATE_STACK_READY)
 	{
-		bte_init();
 		gap_config_max_le_link_num(2);
+		bte_init();
 		le_gap_init(2);
 	}
 
