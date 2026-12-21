@@ -32,7 +32,12 @@ if [ "$(grep -cF "$OLD" "$FILE")" != "1" ]; then
 	exit 0
 fi
 
-TMP="$FILE.obk_tmp"
+# Unique temp file next to the source, so that parallel builds sharing an SDK (e.g. RTL8710A
+# and RTL8710B) never write to the same temp file; mv within the directory stays atomic.
+if ! TMP=$(mktemp "$FILE.obk_tmp.XXXXXX"); then
+	echo "PREBUILD: ERROR lwIP MQTT empty payload fix: could not create a temp file next to $FILE"
+	exit 1
+fi
 # Lines are compared without a trailing CR, and written back with the file's own line ending.
 if ! awk -v old="$OLD" '
 function out(s) { print s eol }
