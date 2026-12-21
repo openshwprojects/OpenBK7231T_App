@@ -1050,7 +1050,7 @@
     "fn": "CMD_DS18B20_setsensor",
     "file": "driver/drv_ds1820_full.c",
     "requires": "",
-    "examples": "DS1820_FULL_setsensor 280102030405069E 14 \"Kitchen sink\" 2"
+    "examples": "DS1820_FULL_setsensor 280102030405069E 14 \"kitchen\" 2"
   },
   {
     "name": "DS1820_SetResolution",

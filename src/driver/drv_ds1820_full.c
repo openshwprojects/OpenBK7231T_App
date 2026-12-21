@@ -720,7 +720,7 @@ void DS1820_full_driver_Init()
 	//cmddetail:{"name":"DS1820_FULL_setsensor","args":"address GPIO name [channel]",
 	//cmddetail:"descr":"Assigns a name and optional channel to a 1-Wire temperature sensor. Use the eight-byte address and GPIO reported for your sensor. Quote names containing spaces.",
 	//cmddetail:"fn":"CMD_DS18B20_setsensor","file":"driver/drv_ds1820_full.c","requires":"",
-	//cmddetail:"examples":"DS1820_FULL_setsensor 280102030405069E 14 \"Kitchen sink\" 2"}
+	//cmddetail:"examples":"DS1820_FULL_setsensor 280102030405069E 14 \"kitchen\" 2"}
 	CMD_RegisterCommand("DS1820_FULL_setsensor", CMD_DS18B20_setsensor, NULL);
 	//cmddetail:{"name":"DS1820_FULL_scansensors","args":"-",
 	//cmddetail:"descr":"(Re-)Scan all GPIOs defined for DS1820 for sensors",
