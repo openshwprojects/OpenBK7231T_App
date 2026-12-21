@@ -92,6 +92,16 @@ def builds():
     return keys
 
 
+def read_build_log(platform, path):
+    log = path.read_text(encoding="utf-8", errors="replace")
+    # MT7687 build.sh redirects make's stderr and moves it after linking.
+    if platform == "OpenMT7687":
+        diagnostics = path.parent / "sdk/OpenMT7687/out/mt7687_hdk/openbeken/log/err.log"
+        if diagnostics.is_file():
+            log += "\n" + diagnostics.read_text(encoding="utf-8", errors="replace")
+    return log
+
+
 def collect(directory, platform, variant, log):
     row = parse_log(log)
     row.update(platform=platform, variant=variant)
@@ -103,18 +113,22 @@ def collect(directory, platform, variant, log):
 
 def load(directory, expected):
     rows = {}
-    packaged = {p.name for p in directory.iterdir() if p.is_file()
+    # Some artifacts retain their version/variant directory. Match only
+    # siblings of each manifest, even if another build has the same basename.
+    packaged = {p.relative_to(directory) for p in directory.rglob("*") if p.is_file()
                 and not p.name.startswith(("catalogue-", "obkSimulator_")) and p.name != "enabledFeatures.md"}
     claimed = set()
-    for path in directory.glob("catalogue-*.json"):
+    for path in directory.rglob("catalogue-*.json"):
         row = json.loads(path.read_text(encoding="utf-8"))
         key = row["platform"], row["variant"]
         if key not in expected or key in rows:
             raise ValueError(f"Unexpected or duplicate manifest for {key}")
-        row["files"] = sorted(packaged.intersection(row["files"]))
-        if claimed.intersection(row["files"]):
+        parent = path.parent.relative_to(directory)
+        files = packaged.intersection(parent / name for name in row["files"] if Path(name).name == name)
+        row["files"] = sorted(p.as_posix() for p in files)
+        if claimed.intersection(files):
             raise ValueError(f"Multiple builds claim the same firmware for {key}")
-        claimed.update(row["files"])
+        claimed.update(files)
         if not row["drivers"] or not row["files"]:
             raise ValueError(f"No matching packaged firmware for {key}")
         rows[key] = row
@@ -127,30 +141,34 @@ def load(directory, expected):
 
 
 def render(rows, version, commit):
+    # A feature such as NTP or DGR can also be a registered driver.
+    common = set.intersection(*(set(row["features"]) - set(row["drivers"]) for row in rows))
+    groups = {}
+    for row in rows:
+        drivers = tuple(row["drivers"])
+        features = tuple(f for f in row["features"] if f not in common and f not in drivers)
+        label = f"{row['platform']} ({row['variant']})"
+        groups.setdefault((features, drivers), []).append(label)
+
     lines = ["# Enabled features and drivers", "",
              f"Build **{version}** · commit `{commit}` · {len(rows)} firmware builds", "",
-             "Drivers are the `startDriver` names selected when compiling `g_drivers`. "
-             "They may require configuration or hardware. DHT is a built-in capability.", "",
-             "HA = Home Assistant discovery, DGR = Tasmota Device Groups, LFS = LittleFS.", "",
-             "## Features", "", "| Platform | Variant | " + " | ".join(FEATURES) + " |",
-             "|" + " --- |" * (2 + len(FEATURES))]
-    for row in rows:
-        cells = ["✓" if name in row["features"] else "–" for name in FEATURES]
-        lines.append(f"| {row['platform']} | {row['variant']} | " + " | ".join(cells) + " |")
-    lines.extend(["", "## Drivers by build", "", "| Platform | Variant | Drivers |", "| --- | --- | --- |"])
-    index = {}
-    for row in rows:
-        platform, variant = row["platform"], row["variant"]
-        lines.append(f"| {platform} | {variant} | {', '.join(row['drivers'])} |")
-        for driver in row["drivers"]:
-            index.setdefault(driver, []).append(f"{platform} ({variant})")
-    lines.extend(["", "## Builds by driver", "", "| Driver | Builds |", "| --- | --- |"])
-    for name in sorted(index, key=str.lower):
-        lines.append(f"| {name} | {', '.join(index[name])} |")
-    lines.extend(["", "## Packaged files", "", "| Platform | Variant | Files |", "| --- | --- | --- |"])
+             "Search for a build or driver. Builds with identical support share a row. "
+             "Drivers use their `startDriver` names and may require configuration or hardware.", ""]
+    if common:
+        lines.extend([f"**Included in every build** — {', '.join(sorted(common))}", ""])
+    lines.extend(["HA = Home Assistant discovery, DGR = Tasmota Device Groups, LFS = LittleFS. "
+                  "DHT is built in where listed.", "",
+                  "| Build (variant) | Additional features | Drivers |", "| --- | --- | --- |"])
+    for (features, drivers), labels in groups.items():
+        lines.append(f"| {'<br>'.join(labels)} | {', '.join(features) or '–'} | {', '.join(drivers)} |")
+
+    lines.extend(["", "<details>", "<summary>Firmware filenames by build</summary>", "",
+                  "These files are in the combined CI artifact. GitHub Releases may publish only a subset.", "",
+                  "| Platform | Variant | Files |", "| --- | --- | --- |"])
     for row in rows:
         files = "<br>".join(f"`{name}`" for name in row["files"])
         lines.append(f"| {row['platform']} | {row['variant']} | {files} |")
+    lines.extend(["", "</details>"])
     return "\n".join(lines) + "\n"
 
 
@@ -160,7 +178,7 @@ if __name__ == "__main__":
         SOURCE.write_text(instrument(SOURCE.read_text(encoding="utf-8")), encoding="utf-8")
     elif command == "collect":
         directory, platform, variant, log = args
-        collect(Path(directory), platform, variant, Path(log).read_text(encoding="utf-8", errors="replace"))
+        collect(Path(directory), platform, variant, read_build_log(platform, Path(log)))
     elif command == "render":
         directory, version, commit = args
         result = render(load(Path(directory), builds()), version, commit)

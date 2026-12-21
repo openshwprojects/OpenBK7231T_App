@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from enabled_features import FEATURES, SOURCE, builds, collect, instrument, load, parse_log, render
+from enabled_features import FEATURES, SOURCE, builds, collect, instrument, load, parse_log, read_build_log, render
 
 
 def record(names="Example", bits="1" * len(FEATURES)):
@@ -62,6 +62,46 @@ class CatalogueTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 parse_log(bad)
 
+    def test_mt7687_redirected_diagnostics(self):
+        with tempfile.TemporaryDirectory() as temp:
+            log = Path(temp) / "build.log"
+            log.write_text("TOTAL BUILD: PASS")
+            sdk = log.parent / "sdk/OpenMT7687/out/mt7687_hdk/openbeken/log/err.log"
+            sdk.parent.mkdir(parents=True)
+            sdk.write_text(record("NTP,I2C"))
+            self.assertEqual(parse_log(read_build_log("OpenMT7687", log))["drivers"], ["I2C", "NTP"])
+            with self.assertRaises(ValueError):
+                parse_log(read_build_log("OpenBK7231N", log))
+            log.write_text(record("Other"))
+            with self.assertRaisesRegex(ValueError, "conflicting"):
+                parse_log(read_build_log("OpenMT7687", log))
+
+    def test_nested_artifacts_match_only_sibling_files(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            nested = root / "version_battery"
+            nested.mkdir()
+            keys = [("OpenBK7231N", "default"), ("OpenBK7231N", "battery")]
+            for folder, key in zip((root, nested), keys):
+                (folder / "image.bin").touch()
+                collect(folder, *key, record())
+            rows = load(root, keys)
+            self.assertEqual(rows[0]["files"], ["image.bin"])
+            self.assertEqual(rows[1]["files"], ["version_battery/image.bin"])
+            (nested / "image.bin").unlink()
+            with self.assertRaisesRegex(ValueError, "packaged"):
+                load(root, keys)
+
+    def test_compact_catalogue_preserves_feature_differences(self):
+        rows = [dict(platform=name, variant="default", drivers=["NTP"], files=[name + ".bin"],
+                     features=["MQTT", "NTP"] + extra)
+                for name, extra in (("A", []), ("B", []), ("C", ["Berry"]))]
+        doc = render(rows, "1.2.3", "abcdef")
+        self.assertEqual(doc.count("MQTT"), 1)
+        self.assertIn("A (default)<br>B (default)", doc)
+        self.assertIn("| C (default) | Berry | NTP |", doc)
+        self.assertEqual(doc.count("NTP"), 2)
+
     def test_full_matrix_and_missing_inputs(self):
         expected = builds()
         with tempfile.TemporaryDirectory() as temp:
@@ -77,8 +117,7 @@ class CatalogueTests(unittest.TestCase):
             rows = load(root, expected)
             self.assertEqual(len(rows), len(expected))
             doc = render(rows, "1.2.3", "abcdef")
-            self.assertIn("| Another |", doc)
-            self.assertIn("Another, Example", doc)
+            self.assertEqual(doc.count("Another, Example"), 1)
             self.assertIn("image-0.bin", doc)
             extra = root / "unclaimed.img"
             extra.touch()

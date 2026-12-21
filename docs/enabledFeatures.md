@@ -2,14 +2,11 @@
 
 [Download the latest stable catalogue](https://github.com/openshwprojects/OpenBK7231T_App/releases/latest/download/enabledFeatures.md)
 
-For a specific version, open its GitHub release and look for `enabledFeatures.md`. For a branch or pull request, open the **Merge Artifacts** job summary or download the combined build artifact. Older releases may predate the catalogue.
+For a specific version, open its GitHub release and look for `enabledFeatures.md`. For a pull request, open the **Build App** run and download **enabledFeatures** under **Artifacts**. Branch and PR runs also include the catalogue in the **Merge Artifacts** job summary and the combined build artifact. Older releases may predate the catalogue.
 
-- **Features** compares common options across builds. DHT is a built-in capability handled outside the driver table.
-- **Drivers by build** lists the names accepted by `startDriver` for each platform and variant.
-- **Builds by driver** shows where to find a particular driver.
-- **Packaged files** maps firmware filenames to the corresponding build, including alternate image names.
+Search for a platform or a driver name. Builds with identical features and drivers share a row. Features common to every build appear above the table. DHT is handled outside the driver table. Expand **Firmware filenames by build** to see the files in the combined CI artifact. GitHub Releases may publish only a subset of these files.
 
-Each row represents one firmware matrix entry. Simulator builds are excluded. Multiple packaging formats of the same application share a row. Compiled support does not establish that a driver is running, that its pins are configured or that the hardware is present.
+The catalogue covers the firmware matrix and excludes simulators. Multiple packaging formats of the same application share a row. Compiled support does not establish that a driver is running, that its pins are configured or that the hardware is present.
 
 ## How it works
 

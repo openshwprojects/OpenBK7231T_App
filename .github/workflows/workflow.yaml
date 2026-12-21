@@ -522,14 +522,24 @@ jobs:
           cat ../assets/enabledFeatures.md >> "$GITHUB_STEP_SUMMARY"
       - name: Report unavailable catalogue
         if: steps.catalogue.outcome == 'failure'
-        run: echo 'Driver catalogue unavailable. Check the catalogue steps for missing or conflicting compiler records.' >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          echo "::warning::Driver catalogue unavailable. Check the Generate driver catalogue step."
+          echo 'Driver catalogue unavailable. Check the catalogue steps for missing or conflicting compiler records.' >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload PR driver catalogue
+        if: github.event_name == 'pull_request' && steps.catalogue.outcome == 'success'
+        continue-on-error: true
+        uses: actions/upload-artifact@v6
+        with:
+          name: enabledFeatures
+          path: assets/enabledFeatures.md
+          if-no-files-found: error
       - name: Merge Artifacts
         uses: actions/upload-artifact@v6
         with:
           name: ${{ env.APP_NAME }}_${{ needs.refs.outputs.version }}
           path: |
             assets/*
-            !assets/catalogue-*.json
+            !assets/**/catalogue-*.json
           if-no-files-found: error
 
   release:
