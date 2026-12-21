@@ -1,0 +1,100 @@
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+from enabled_features import FEATURES, SOURCE, builds, collect, instrument, load, parse_log, render
+
+
+def record(names="Example", bits="1" * len(FEATURES)):
+    return f"note: OBK_CATALOGUE[{names},|{bits}]END"
+
+
+class CatalogueTests(unittest.TestCase):
+    def test_source_coverage(self):
+        source = SOURCE.read_text(encoding="utf-8")
+        instrument(source)
+        config = Path("src/obk_config.h").read_text(encoding="utf-8")
+        flags = set(re.findall(r"^\s*#define\s+(ENABLE_DRIVER_\w+)", config, re.M))
+        guards = set(re.findall(r"\bENABLE_DRIVER_\w+", source.split("g_drivers[] = {")[1].split("\n};")[0]))
+        self.assertEqual(flags - guards - set(FEATURES.values()), set())
+
+    def test_unknown_table_forms_are_rejected(self):
+        source = SOURCE.read_text(encoding="utf-8")
+        with self.assertRaises(ValueError):
+            instrument(source.replace('{ "TuyaMCU",', '{ NAME_MACRO,'))
+        with self.assertRaises(ValueError):
+            instrument(source.replace('{ "TuyaMCU",', 'EXTRA_ROW()\n\t{ "TuyaMCU",'))
+        with self.assertRaises(ValueError):
+            instrument(instrument(source))
+
+    @unittest.skipUnless(shutil.which(os.environ.get("CC", "gcc")), "requires a C compiler")
+    def test_compiler_selects_the_actual_registrations(self):
+        # Use the real initializer and guards, stubbing only the callback values.
+        source = SOURCE.read_text(encoding="utf-8")
+        table = source[source.index("static driver_t g_drivers"):source.index("static const int g_numDrivers")]
+        fields = re.findall(r"^\s*(\w+)\s*,", table, re.M)
+        prefix = 'typedef struct {const char *name; int fields[8];} driver_t;\n'
+        prefix += "".join(f"#define {field} 0\n" for field in sorted(set(fields)))
+        prefix += '#include "src/obk_config.h"\n'
+        for flags in (["PLATFORM_BEKEN", "PLATFORM_BK7231N", "OBK_VARIANT=3"],
+                      ["PLATFORM_ESPIDF", "OBK_VARIANT=10", "ENABLE_DRIVER_MDNS"],
+                      ["PLATFORM_TXW81X"], ["PLATFORM_RTL8196C"]):
+            with self.subTest(flags=flags):
+                cmd = [os.environ.get("CC", "gcc"), "-x", "c", "-w", *["-D" + f for f in flags]]
+
+                def compile_c(code, *options):
+                    return subprocess.run([*cmd, *options, "-"], input=prefix + code,
+                                          capture_output=True, check=True, text=True)
+
+                original = compile_c(table, "-E", "-P").stdout
+                expected = re.findall(r'\{\s*"(\w+)"', original)
+                log = compile_c(instrument(table), "-fsyntax-only").stderr
+                self.assertCountEqual(parse_log(log)["drivers"], expected)
+
+    def test_reject_incomplete_or_ambiguous_records(self):
+        good = record()
+        self.assertEqual(parse_log(good + "\n" + good)["drivers"], ["Example"])
+        for bad in ("", good[:-2], record(bits="0"), record("A,a"), good + "\n" + record("Other")):
+            with self.assertRaises(ValueError):
+                parse_log(bad)
+
+    def test_full_matrix_and_missing_inputs(self):
+        expected = builds()
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            for i, (platform, variant) in enumerate(expected):
+                folder = root / str(i)
+                folder.mkdir()
+                firmware = folder / f"image-{i}.bin"
+                firmware.touch()
+                collect(folder, platform, variant, record("Another,Example"))
+                for file in folder.iterdir():
+                    file.rename(root / file.name)
+            rows = load(root, expected)
+            self.assertEqual(len(rows), len(expected))
+            doc = render(rows, "1.2.3", "abcdef")
+            self.assertIn("| Another |", doc)
+            self.assertIn("Another, Example", doc)
+            self.assertIn("image-0.bin", doc)
+            extra = root / "unclaimed.img"
+            extra.touch()
+            with self.assertRaisesRegex(ValueError, "without a compiler manifest"):
+                load(root, expected)
+            extra.unlink()
+            manifest = next(root.glob("*.json"))
+            duplicate = root / "catalogue-duplicate.json"
+            shutil.copyfile(manifest, duplicate)
+            with self.assertRaisesRegex(ValueError, "duplicate"):
+                load(root, expected)
+            duplicate.unlink()
+            (root / "image-0.bin").unlink()
+            with self.assertRaisesRegex(ValueError, "packaged"):
+                load(root, expected)
+            (root / "image-0.bin").touch()
+            manifest.unlink()
+            with self.assertRaisesRegex(ValueError, "Missing"):
+                load(root, expected)

@@ -52,6 +52,28 @@
 // end of OTA flash
 #define LFS_BLOCKS_END 0x1D0000
 
+#elif PLATFORM_BK7238
+// LittleFS lives inside the OTA partition, 0x1000 after its start, so its
+// bounds follow the partition table the SDK was built with (sys_config.h):
+// OTA is 0x132000-0x1E0000 on the 2 MB table, 0x286000-0x3E0000 on the 4 MB one.
+#include "sys_config.h"
+#if CFG_FLASH_SELECTION_TYPE == FLASH_SELECTION_TYPE_4M
+#define LFS_BLOCKS_START 0x287000
+#define LFS_BLOCKS_START_MIN 0x287000
+#define LFS_BLOCKS_END 0x3E0000
+#else
+#define LFS_BLOCKS_START 0x133000
+#define LFS_BLOCKS_START_MIN 0x133000
+#define LFS_BLOCKS_END 0x1E0000
+#endif
+
+#elif PLATFORM_BK7252N
+// start 0x1000 after OTA addr
+#define LFS_BLOCKS_START 0x133000
+#define LFS_BLOCKS_START_MIN 0x133000
+// end of OTA flash
+#define LFS_BLOCKS_END 0x1E0000
+
 #elif PLATFORM_BL602 || PLATFORM_BL_NEW
 
 #define LFS_BLOCKS_START 0x0
@@ -78,9 +100,9 @@
 
 #elif PLATFORM_TR6260
 
-#define LFS_BLOCKS_START 0xB6000
-#define LFS_BLOCKS_START_MIN 0xB6000
-#define LFS_BLOCKS_END 0xB6000 + 0x36000
+#define LFS_BLOCKS_START 0xA3000
+#define LFS_BLOCKS_START_MIN 0xA3000
+#define LFS_BLOCKS_END 0xF6000
 
 #elif PLATFORM_RTL87X0C
 
@@ -170,6 +192,26 @@
 #define LFS_BLOCKS_START_MIN RE_IMG_1_END
 #define LFS_BLOCKS_END RE_NVDS_DATA_OFFSET - 0x1000
 
+#elif PLATFORM_ARMINO
+
+#define LFS_BLOCKS_START 0
+#define LFS_BLOCKS_START_MIN 0
+#define LFS_BLOCKS_END 0x3FE000
+#define LFS_BLOCKS_MAX_LEN 0x100000
+
+#elif PLATFORM_RTL8196C
+
+#define LFS_BLOCKS_START 0x10000
+#define LFS_BLOCKS_START_MIN 0x10000
+#define LFS_BLOCKS_END 0x70000
+
+#elif PLATFORM_MT7687
+
+#include "flash_map.h"
+#define LFS_BLOCKS_START FOTA_BASE
+#define LFS_BLOCKS_START_MIN FOTA_BASE
+#define LFS_BLOCKS_END FOTA_BASE + FOTA_LENGTH
+
 #else
 // TODO
 // start 0x1000 after OTA addr
@@ -207,5 +249,8 @@ void LFSAddCmds();
 void init_lfs(int create);
 void release_lfs();
 int lfs_present();
+#if PLATFORM_RTL8196C
+#include "../hal/rtl8196c/hal_vfs_rtl8196c.h"
+#endif
 #endif
 #endif

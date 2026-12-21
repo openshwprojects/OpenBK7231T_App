@@ -146,38 +146,6 @@ jobs:
         export UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1:suppressions=platforms/linux/ubsan.suppressions
         ./build/win_main -runUnitTests 2
 
-  build_features:
-    name: Generate Enabled Feature Docs
-    needs: [refs, build, build_idf, build_txw81x]
-    runs-on: ubuntu-22.04
-
-    steps:
-      - name: Source checkout
-        uses: actions/checkout@v4
-
-      - name: Test enabled features generator
-        run: npm run enabled-features:test
-
-      - name: Verify enabled features doc is current
-        run: npm run enabled-features:check
-
-      - name: Download compiler feature manifests
-        uses: actions/download-artifact@v7
-        with:
-          pattern: enabled-features-manifest-*
-          path: enabled-features-manifests
-          merge-multiple: true
-
-      - name: Generate enabled features doc
-        run: npm run enabled-features -- --manifest-dir enabled-features-manifests
-
-      - name: Upload enabled features doc
-        uses: actions/upload-artifact@v4
-        with:
-          name: ${{ env.APP_NAME }}_${{ needs.refs.outputs.version }}_enabledFeatures
-          path: docs/enabledFeatures.md
-          retention-days: 1
-
   build:
     name: Build
     needs: refs
@@ -208,6 +176,8 @@ jobs:
           - platform: OpenW800
             variant: default
           - platform: OpenW600
+            variant: default
+          - platform: OpenTXW81X
             variant: default
           - platform: OpenLN882H
             variant: default
@@ -243,6 +213,17 @@ jobs:
           #  variant: default
           - platform: OpenGD32VW553
             variant: default
+          - platform: OpenBK7236
+            variant: default
+            gcc: 10.3-2021.10
+          - platform: OpenBK7239N
+            variant: default
+            gcc: 10.3-2021.10
+          - platform: OpenRTL8196C
+            variant: default
+          - platform: OpenMT7687
+            variant: default
+            gcc: 10.3-2021.10
 
           # extras for BK7231T
           - platform: OpenBK7231T
@@ -331,6 +312,13 @@ jobs:
           release: ${{ matrix.gcc }}
           path-env-var: ARM_NONE_EABI_GCC_PATH
 
+      - name: Cache MIPS toolchain
+        if: ${{ matrix.platform == 'OpenRTL8196C' }}
+        uses: actions/cache@v5
+        with:
+          path: sdk/mips-mti-elf  # filled by the Makefile's prebuild_OpenRTL8196C on a cache miss
+          key: codescape-mips-mti-elf-2019.09-03-newlib-inc
+
       - name: Install arm-none-eabi-gcc
         if: ${{ matrix.gcc == 'apt' }}
         run: |
@@ -340,29 +328,23 @@ jobs:
 
       - run: ls -la
   
-      - name: Prepare compiler feature probes
-        run: node scripts/generate_enabled_features_doc.js --prepare-build-manifest
-
+      - name: Prepare driver catalogue
+        continue-on-error: true
+        run: python3 scripts/enabled_features.py prepare
       - name: Run make
         run: |
           set -o pipefail
-          make APP_VERSION=${{ needs.refs.outputs.version }}${{ matrix.variant != 'default' && '_' || '' }}${{ matrix.variant != 'default' && matrix.variant || '' }} APP_NAME=${{ matrix.platform }} VARIANT="${{ matrix.variant }}" ${{ matrix.platform }} 2>&1 | tee enabled-features-build.log
+          make APP_VERSION=${{ needs.refs.outputs.version }}${{ matrix.variant != 'default' && '_' || '' }}${{ matrix.variant != 'default' && matrix.variant || '' }} APP_NAME=${{ matrix.platform }} VARIANT="${{ matrix.variant }}" ${{ matrix.platform }} 2>&1 | tee build.log
 
-      - name: Collect compiler feature manifest
-        run: node scripts/generate_enabled_features_doc.js --collect-build-manifest "${{ matrix.platform }}" "${{ matrix.variant }}" enabled-features-build.log enabled-features-manifests
-
-      - name: Upload compiler feature manifest
-        uses: actions/upload-artifact@v6
-        with:
-          name: enabled-features-manifest-${{ matrix.platform }}-${{ matrix.variant }}
-          path: enabled-features-manifests/*.json
-          retention-days: 1
-
+      - name: Collect driver catalogue
+        continue-on-error: true
+        run: python3 scripts/enabled_features.py collect "output/${{ needs.refs.outputs.version }}${{ matrix.variant != 'default' && '_' || '' }}${{ matrix.variant != 'default' && matrix.variant || '' }}" "${{ matrix.platform }}" "${{ matrix.variant }}" build.log
       - name: Save build assets
         uses: actions/upload-artifact@v6
         with:
           name: ${{ env.APP_NAME }}_${{ needs.refs.outputs.version }}_${{ matrix.platform }}${{ matrix.variant != 'default' && '_' || '' }}${{ matrix.variant != 'default' && matrix.variant || '' }}
           path: |
+            output/${{ needs.refs.outputs.version }}${{ matrix.variant != 'default' && '_' || '' }}${{ matrix.variant != 'default' && matrix.variant || '' }}/catalogue-*.json
             output/${{ needs.refs.outputs.version }}${{ matrix.variant != 'default' && '_' || '' }}${{ matrix.variant != 'default' && matrix.variant || '' }}/${{ matrix.platform }}_UA_${{ needs.refs.outputs.version }}${{ matrix.variant != 'default' && '_' || '' }}${{ matrix.variant != 'default' && matrix.variant || '' }}.bin
             output/${{ needs.refs.outputs.version }}${{ matrix.variant != 'default' && '_' || '' }}${{ matrix.variant != 'default' && matrix.variant || '' }}/${{ matrix.platform }}_Tuya_UA_${{ needs.refs.outputs.version }}${{ matrix.variant != 'default' && '_' || '' }}${{ matrix.variant != 'default' && matrix.variant || '' }}.bin
             output/${{ needs.refs.outputs.version }}${{ matrix.variant != 'default' && '_' || '' }}${{ matrix.variant != 'default' && matrix.variant || '' }}/${{ matrix.platform }}_UG_${{ needs.refs.outputs.version }}${{ matrix.variant != 'default' && '_' || '' }}${{ matrix.variant != 'default' && matrix.variant || '' }}.bin
@@ -403,6 +385,10 @@ jobs:
 
           - platform: OpenESP32
             variant: 4M
+            version: v5.5.2
+            sdk: esp-idf
+          - platform: OpenESP32
+            variant: xiaomiCompact4
             version: v5.5.2
             sdk: esp-idf
           - platform: OpenESP32C2
@@ -483,8 +469,9 @@ jobs:
         run: |
           cd sdk/${{ matrix.sdk }}
           ./install.sh
-      - name: Prepare compiler feature probes
-        run: node scripts/generate_enabled_features_doc.js --prepare-build-manifest
+      - name: Prepare driver catalogue
+        continue-on-error: true
+        run: python3 scripts/enabled_features.py prepare
       - name: Run make
         run: |
           set -o pipefail
@@ -492,117 +479,64 @@ jobs:
           . ./export.sh
           . ./add_path.sh
           cd ../..
-          make APP_VERSION=${{ needs.refs.outputs.version }}${{ matrix.variant != 'default' && '_' || '' }}${{ matrix.variant != 'default' && matrix.variant || '' }} APP_NAME=${{ matrix.platform }} VARIANT="${{ matrix.variant }}" ${{ matrix.platform }} 2>&1 | tee enabled-features-build.log
-      - name: Collect compiler feature manifest
-        run: node scripts/generate_enabled_features_doc.js --collect-build-manifest "${{ matrix.platform }}" "${{ matrix.variant }}" enabled-features-build.log enabled-features-manifests
-      - name: Upload compiler feature manifest
-        uses: actions/upload-artifact@v6
-        with:
-          name: enabled-features-manifest-${{ matrix.platform }}-${{ matrix.variant }}
-          path: enabled-features-manifests/*.json
-          retention-days: 1
+          make APP_VERSION=${{ needs.refs.outputs.version }}${{ matrix.variant != 'default' && '_' || '' }}${{ matrix.variant != 'default' && matrix.variant || '' }} APP_NAME=${{ matrix.platform }} VARIANT="${{ matrix.variant }}" ${{ matrix.platform }} 2>&1 | tee build.log
+      - name: Collect driver catalogue
+        continue-on-error: true
+        run: python3 scripts/enabled_features.py collect "output/${{ needs.refs.outputs.version }}${{ matrix.variant != 'default' && '_' || '' }}${{ matrix.variant != 'default' && matrix.variant || '' }}" "${{ matrix.platform }}" "${{ matrix.variant }}" build.log
       - name: Save build assets
         uses: actions/upload-artifact@v6
         with:
           name: ${{ env.APP_NAME }}_${{ needs.refs.outputs.version }}_${{ matrix.platform }}${{ matrix.variant != 'default' && '_' || '' }}${{ matrix.variant != 'default' && matrix.variant || '' }}
           path: |
+            output/${{ needs.refs.outputs.version }}${{ matrix.variant != 'default' && '_' || '' }}${{ matrix.variant != 'default' && matrix.variant || '' }}/catalogue-*.json
             output/${{ needs.refs.outputs.version }}${{ matrix.variant != 'default' && '_' || '' }}${{ matrix.variant != 'default' && matrix.variant || '' }}/${{ matrix.platform }}_${{ needs.refs.outputs.version }}${{ matrix.variant != 'default' && '_' || '' }}${{ matrix.variant != 'default' && matrix.variant || '' }}.img
             output/${{ needs.refs.outputs.version }}${{ matrix.variant != 'default' && '_' || '' }}${{ matrix.variant != 'default' && matrix.variant || '' }}/${{ matrix.platform }}_${{ needs.refs.outputs.version }}${{ matrix.variant != 'default' && '_' || '' }}${{ matrix.variant != 'default' && matrix.variant || '' }}.factory.bin
             output/${{ needs.refs.outputs.version }}${{ matrix.variant != 'default' && '_' || '' }}${{ matrix.variant != 'default' && matrix.variant || '' }}/${{ matrix.platform }}_2MB_${{ needs.refs.outputs.version }}${{ matrix.variant != 'default' && '_' || '' }}${{ matrix.variant != 'default' && matrix.variant || '' }}.factory.bin
             output/${{ needs.refs.outputs.version }}${{ matrix.variant != 'default' && '_' || '' }}${{ matrix.variant != 'default' && matrix.variant || '' }}/${{ matrix.platform }}_1MB_${{ needs.refs.outputs.version }}${{ matrix.variant != 'default' && '_' || '' }}${{ matrix.variant != 'default' && matrix.variant || '' }}.factory.bin
           if-no-files-found: warn
 
-  build_txw81x:
-    name: Build TXW81X
-    needs: refs
-    runs-on: windows-latest
-    defaults:
-      run:
-        shell: wsl-bash {0}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: OpenTXW81X
-            variant: default
-    steps:
-      - name: Source checkout
-        uses: actions/checkout@v5
-      - uses: Vampire/setup-wsl@v7
-        with:
-          wsl-version: 1
-          distribution: Ubuntu-22.04
-          additional-packages: make
-      - name: Prepare compiler feature probes
-        run: node scripts/generate_enabled_features_doc.js --prepare-build-manifest
-        shell: pwsh
-      - name: Run make
-        run: |
-          set -o pipefail
-          make APP_VERSION=${{ needs.refs.outputs.version }}${{ matrix.variant != 'default' && '_' || '' }}${{ matrix.variant != 'default' && matrix.variant || '' }} APP_NAME=${{ matrix.platform }} VARIANT="${{ matrix.variant }}" ${{ matrix.platform }} 2>&1 | tee enabled-features-build.log
-      - name: Collect compiler feature manifest
-        run: node scripts/generate_enabled_features_doc.js --collect-build-manifest "${{ matrix.platform }}" "${{ matrix.variant }}" enabled-features-build.log enabled-features-manifests
-        shell: pwsh
-      - name: Upload compiler feature manifest
-        uses: actions/upload-artifact@v6
-        with:
-          name: enabled-features-manifest-${{ matrix.platform }}-${{ matrix.variant }}
-          path: enabled-features-manifests/*.json
-          retention-days: 1
-      - name: Save build assets
-        uses: actions/upload-artifact@v6
-        with:
-          name: ${{ env.APP_NAME }}_${{ needs.refs.outputs.version }}_${{ matrix.platform }}${{ matrix.variant != 'default' && '_' || '' }}${{ matrix.variant != 'default' && matrix.variant || '' }}
-          path: |
-            output/${{ needs.refs.outputs.version }}${{ matrix.variant != 'default' && '_' || '' }}${{ matrix.variant != 'default' && matrix.variant || '' }}/${{ matrix.platform }}_${{ needs.refs.outputs.version }}${{ matrix.variant != 'default' && '_' || '' }}${{ matrix.variant != 'default' && matrix.variant || '' }}.bin
-            output/${{ needs.refs.outputs.version }}${{ matrix.variant != 'default' && '_' || '' }}${{ matrix.variant != 'default' && matrix.variant || '' }}/${{ matrix.platform }}_${{ needs.refs.outputs.version }}${{ matrix.variant != 'default' && '_' || '' }}${{ matrix.variant != 'default' && matrix.variant || '' }}_ota.img
-          if-no-files-found: warn
-
   merge:
     name: Merge Artifacts
     runs-on: ubuntu-22.04
-    needs: [refs, build, build2, build_idf, build_txw81x, build_features]
+    needs: [refs, build, build2, build_idf]
     #if: always() && needs.refs.outputs.new_release == 'true' && (github.ref == 'refs/heads/main' || github.ref_name == 'alpha')
     steps:
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: ${{ env.APP_NAME }}_${{ needs.refs.outputs.version }}_*
+          path: assets
+          merge-multiple: true
+      - uses: actions/checkout@v5
+        with:
+          path: source
+          persist-credentials: false
+        continue-on-error: true
+      - name: Generate driver catalogue
+        id: catalogue
+        continue-on-error: true
+        working-directory: source
+        run: |
+          python3 -m pip install PyYAML
+          python3 -m unittest discover -s scripts -p test_enabled_features.py
+          python3 scripts/enabled_features.py render ../assets "${{ needs.refs.outputs.version }}" "$GITHUB_SHA"
+          cat ../assets/enabledFeatures.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Report unavailable catalogue
+        if: steps.catalogue.outcome == 'failure'
+        run: echo 'Driver catalogue unavailable. Check the catalogue steps for missing or conflicting compiler records.' >> "$GITHUB_STEP_SUMMARY"
       - name: Merge Artifacts
-        uses: actions/upload-artifact/merge@v6
+        uses: actions/upload-artifact@v6
         with:
           name: ${{ env.APP_NAME }}_${{ needs.refs.outputs.version }}
-          pattern: ${{ env.APP_NAME }}_*
-          #delete-merged: true
-
-  update_features_doc:
-    name: Update Enabled Feature Docs
-    needs: [refs, merge]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-22.04
-    permissions:
-      contents: write
-    steps:
-      - name: Source checkout
-        uses: actions/checkout@v5
-      - name: Fetch enabled features doc
-        uses: actions/download-artifact@v7
-        with:
-          name: ${{ env.APP_NAME }}_${{ needs.refs.outputs.version }}_enabledFeatures
-          path: docs
-      - name: Commit enabled features doc
-        run: |
-          if git diff --quiet -- docs/enabledFeatures.md; then
-            echo "Enabled features doc is already current"
-            exit 0
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs/enabledFeatures.md
-          git commit -m "docs: refresh enabled features [skip ci]"
-          git push origin HEAD:main
+          path: |
+            assets/*
+            !assets/catalogue-*.json
+          if-no-files-found: error
 
   release:
     name: Semantic Release Images and Artifacts
     runs-on: ubuntu-22.04
-    needs: [merge, refs, update_features_doc]
-    if: always() && (needs.update_features_doc.result == 'success' || needs.update_features_doc.result == 'skipped') && needs.refs.outputs.new_release == 'true' && (github.ref == 'refs/heads/main' || github.ref_name == 'alpha')
+    needs: [merge, refs]
+    if: needs.merge.result == 'success' && needs.refs.outputs.new_release == 'true' && (github.ref == 'refs/heads/main' || github.ref_name == 'alpha')
     steps:
       - name: Source checkout
         uses: actions/checkout@v5
@@ -630,27 +564,4 @@ jobs:
           echo ${{ steps.semantic.outputs.new_release_major_version }}
           echo ${{ steps.semantic.outputs.new_release_minor_version }}
           echo ${{ steps.semantic.outputs.new_release_patch_version }}
-
-  cleanup_artifacts:
-    name: Clean Up Enabled Feature Artifacts
-    needs: [refs, merge, release, update_features_doc]
-    if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.merge.result == 'success' && (needs.release.result == 'success' || needs.release.result == 'skipped') && (needs.update_features_doc.result == 'success' || needs.update_features_doc.result == 'skipped')
-    runs-on: ubuntu-22.04
-    permissions:
-      actions: write
-    steps:
-      - name: Delete enabled feature intermediates
-        env:
-          ENABLED_FEATURES_ARTIFACT: ${{ env.APP_NAME }}_${{ needs.refs.outputs.version }}_enabledFeatures
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          gh api --paginate "/repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts?per_page=100" \
-            --jq '.artifacts[] | [.id, .name] | @tsv' |
-          while IFS=$'\t' read -r artifact_id artifact_name; do
-            case "$artifact_name" in
-              enabled-features-manifest-*|"${ENABLED_FEATURES_ARTIFACT}")
-                echo "Deleting intermediate artifact: $artifact_name"
-                gh api --method DELETE "/repos/${GITHUB_REPOSITORY}/actions/artifacts/${artifact_id}"
-                ;;
-            esac
-          done
+          

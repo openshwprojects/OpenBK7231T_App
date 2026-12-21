@@ -266,12 +266,12 @@ int http_fn_index(http_request_t* request) {
 		http_html_start(request, NULL);
 
 		poststr(request, "<div id=\"changed\">");
-#if defined(PLATFORM_BEKEN) || defined(WINDOWS)
+#if defined(PLATFORM_BEKEN) || defined(WINDOWS) || defined(PLATFORM_ARMINO)
 		if (DRV_IsRunning("PWMToggler")) {
 			DRV_Toggler_ProcessChanges(request);
 		}
 #endif
-#if defined(PLATFORM_BEKEN) || defined(WINDOWS)
+#if defined(PLATFORM_BEKEN) || defined(WINDOWS) || defined(PLATFORM_ARMINO)
 		if (DRV_IsRunning("httpButtons")) {
 			DRV_HTTPButtons_ProcessChanges(request);
 		}
@@ -478,6 +478,15 @@ int http_fn_index(http_request_t* request) {
 	for (i = 0; i < CHANNEL_MAX; i++) {
 		const char **types;
 		int numTypes;
+		const char *channelPrefix = "Channel ";
+		const char *enumSuffix = " Enum";
+
+#if ENABLE_DRIVER_XIAOMI_COMPACT4
+		if (XiaomiCompact4_ShouldUseCompactIndexLabels(i)) {
+			channelPrefix = "";
+			enumSuffix = "";
+		}
+#endif
 
 		// check ability to hide given channel from gui
 		if (BIT_CHECK(g_hiddenChannels, i)) {
@@ -512,10 +521,10 @@ int http_fn_index(http_request_t* request) {
 			iValue = CHANNEL_Get(i);
 			poststr(request, "<tr><td>");
 			if (iValue >= 0 && iValue <= 2) {
-				hprintf255(request, "Channel %s = %s", CHANNEL_GetLabel(i), types[iValue]);
+				hprintf255(request, "%s%s = %s", channelPrefix, CHANNEL_GetLabel(i), types[iValue]);
 			}
 			else {
-				hprintf255(request, "Channel %s = %i", CHANNEL_GetLabel(i), iValue);
+				hprintf255(request, "%s%s = %i", channelPrefix, CHANNEL_GetLabel(i), iValue);
 			}
 			poststr(request, "</td></tr>");
 		} else if (channelType == ChType_Enum) {
@@ -527,7 +536,7 @@ int http_fn_index(http_request_t* request) {
 			if (g_enums == NULL || g_enums[i]->numOptions == 0 ) {
 				//en = g_enums[i];
 				poststr(request, "<tr><td>");
-				hprintf255(request, "<p>Change channel %s enum:</p><form action=\"index\">", CHANNEL_GetLabel(i));
+				hprintf255(request, "<p>Change %s%s%s:</p><form action=\"index\">", channelPrefix, CHANNEL_GetLabel(i), enumSuffix);
 				hprintf255(request, "<input type=\"hidden\" name=\"setIndex\" value=\"%i\">", i);
 				hprintf255(request, "<input type=\"number\" name=\"set\" value=\"%i\" onblur=\"this.form.submit()\">", iValue);
 				hprintf255(request, "<input type=\"submit\" value=\"Set!\"/></form>");
@@ -537,7 +546,7 @@ int http_fn_index(http_request_t* request) {
 				en = g_enums[i];
 
 				poststr(request, "<tr><td>");
-				hprintf255(request, "<form action=\"index\"><label for=\"select%i\">Channel %s Enum:</label>", i, CHANNEL_GetLabel(i));
+				hprintf255(request, "<form action=\"index\"><label for=\"select%i\">%s%s%s:</label>", i, channelPrefix, CHANNEL_GetLabel(i), enumSuffix);
 				hprintf255(request, "<input type=\"hidden\" name=\"setIndex\" value=\"%i\">", i);
 				hprintf255(request, "<select id=\"select%i\" name=\"set\" onchange=\"this.form.submit()\">", i);
 
@@ -566,7 +575,11 @@ int http_fn_index(http_request_t* request) {
 				oLabel = CMD_FindChannelEnumLabel(g_enums[i], iValue);
 
 			poststr(request, "<tr><td>");
-			hprintf255(request, "Channel %s = %s [%i]", CHANNEL_GetLabel(i), oLabel, iValue);
+			if (channelPrefix[0] == '\0') {
+				hprintf255(request, "%s = %s", CHANNEL_GetLabel(i), oLabel);
+			} else {
+				hprintf255(request, "%s%s = %s [%i]", channelPrefix, CHANNEL_GetLabel(i), oLabel, iValue);
+			}
 			poststr(request, "</td></tr>");
 		}
 		else if ((types = Channel_GetOptionsForChannelType(channelType, &numTypes)) != 0) {
@@ -614,7 +627,7 @@ int http_fn_index(http_request_t* request) {
 			iValue = CHANNEL_Get(i);
 
 			poststr(request, "<tr><td>");
-			hprintf255(request, "Channel %s = %i", CHANNEL_GetLabel(i), iValue);
+			hprintf255(request, "%s%s = %i", channelPrefix, CHANNEL_GetLabel(i), iValue);
 			poststr(request, "</td></tr>");
 		}
 		else if (channelType == ChType_Motion || channelType == ChType_Motion_n) {
@@ -675,7 +688,7 @@ int http_fn_index(http_request_t* request) {
 			}
 			pwmValue = CHANNEL_Get(i);
 			poststr(request, "<tr><td>");
-			hprintf255(request, "Channel %s: <span id=\"sliderValue%i\">%i</span><br><form action=\"index\" id=\"form%i\">", CHANNEL_GetLabel(i), i, pwmValue, i);
+			hprintf255(request, "%s%s: <span id=\"sliderValue%i\">%i</span><br><form action=\"index\" id=\"form%i\">", channelPrefix, CHANNEL_GetLabel(i), i, pwmValue, i);
 			hprintf255(request, "<input type=\"range\" min=\"0\" max=\"%i\" name=\"%s\" id=\"slider%i\" value=\"%i\" data-value-id=\"sliderValue%i\" oninput=\"updateSliderValue(this)\" onchange=\"submitSlider(this)\">", maxValue, inputName, i, pwmValue, i);
 			hprintf255(request, "<input type=\"hidden\" name=\"%sIndex\" value=\"%i\">", inputName, i);
 			hprintf255(request, "<input type=\"submit\" class='disp-none' value=\"Toggle %s\"/></form>", CHANNEL_GetLabel(i));
@@ -842,7 +855,10 @@ int http_fn_index(http_request_t* request) {
 
 			//(KELVIN_TEMPERATURE_MAX - KELVIN_TEMPERATURE_MIN) / (HASS_TEMPERATURE_MAX - HASS_TEMPERATURE_MIN) = 13
 			hprintf255(request, "<input type=\"range\" step='13' min=\"%ld\" max=\"%ld\" ", pwmKelvinMin, pwmKelvinMax);
-			hprintf255(request, "value=\"%ld\" data-value-id=\"sliderValue%i\" oninput=\"updateSliderValue(this)\" onchange=\"submitTemperature(this);\"/>", pwmKelvin, SPECIAL_CHANNEL_TEMPERATURE);
+			// a single value CTRange leaves no travel, so onchange can never fire and only a
+			// click can set it. Normal ranges are left alone, they would submit twice
+			const char *clickHandler = (pwmKelvinMin == pwmKelvinMax) ? " onclick=\"submitTemperature(this);\"" : "";
+			hprintf255(request, "value=\"%ld\" data-value-id=\"sliderValue%i\" oninput=\"updateSliderValue(this)\" onchange=\"submitTemperature(this);\"%s/>", pwmKelvin, SPECIAL_CHANNEL_TEMPERATURE, clickHandler);
 
 			hprintf255(request, "<input type=\"hidden\" name=\"%sIndex\" value=\"%i\"/>", inputName, SPECIAL_CHANNEL_TEMPERATURE);
 			hprintf255(request, "<input id=\"kelvin%i\" type=\"hidden\" name=\"%s\" />", SPECIAL_CHANNEL_TEMPERATURE, inputName);
@@ -852,12 +868,12 @@ int http_fn_index(http_request_t* request) {
 
 	}
 #endif
-#if defined(PLATFORM_BEKEN) || defined(WINDOWS)
+#if defined(PLATFORM_BEKEN) || defined(WINDOWS) || defined(PLATFORM_ARMINO)
 	if (DRV_IsRunning("PWMToggler")) {
 		DRV_Toggler_AddToHtmlPage(request);
 	}
 #endif
-#if defined(PLATFORM_BEKEN) || defined(WINDOWS)
+#if defined(PLATFORM_BEKEN) || defined(WINDOWS) || defined(PLATFORM_ARMINO)
 	if (DRV_IsRunning("httpButtons")) {
 		DRV_HTTPButtons_AddToHtmlPage(request);
 	}
@@ -898,7 +914,7 @@ int http_fn_index(http_request_t* request) {
 				hprintf255(request, "%i event handlers", i);
 				bFirst = false;
 			}
-#if defined(WINDOWS) || defined(PLATFORM_BEKEN)
+#if defined(WINDOWS) || defined(PLATFORM_BEKEN) || defined(PLATFORM_ARMINO)
 			i = CMD_GetCountActiveScriptThreads();
 			if (i) {
 				if (bFirst == false) {
@@ -1056,6 +1072,9 @@ typedef enum {
 	extern char reset_str[64];
 	hprintf255(request, "<h5>Current fw: FW%i</h5>", running_idx + 1);
 	hprintf255(request, "<h5>Reboot reason: %s</h5>", reset_str);
+#elif PLATFORM_ARMINO
+	extern char* misc_get_start_type_str(uint32_t start_type);
+	hprintf255(request, "<h5>Reboot reason: %i - %s</h5>", g_rebootReason, misc_get_start_type_str((uint32_t)g_rebootReason));
 #endif
 #if ENABLE_MQTT
 	if (CFG_GetMQTTHost()[0] == 0) {
@@ -1449,7 +1468,7 @@ int http_fn_cfg_ping(http_request_t* request) {
 }
 #endif
 
-#if PLATFORM_BEKEN
+#if PLATFORM_BEKEN || PLATFORM_ARMINO
 // Scanning on the new Beken SDK is ASYNCHRONOUS: bk_wlan_start_scan() only queues
 // the request, and results may be read once the completion event arrives. The
 // sequence below is taken from demos/wifi/scan/wifi_scan.c in the SDK.
@@ -1458,7 +1477,7 @@ int http_fn_cfg_ping(http_request_t* request) {
 // rather than a nested one like in the Realtek branch above - a nested function
 // that has its address taken needs a trampoline on the stack, which will not
 // execute here.
-#define HTTP_WIFI_SCAN_TIMEOUT_MS 6000
+#define HTTP_WIFI_SCAN_TIMEOUT_MS 7000
 
 // Deliberately created once and never destroyed. The callback may arrive after we
 // gave up waiting, and giving a deleted semaphore would write into freed memory.
@@ -1470,7 +1489,7 @@ static void HTTP_WiFiScanDone(void* ctxt, uint8_t param) {
 	}
 }
 
-#ifdef PLATFORM_BEKEN_NEW
+#if PLATFORM_BEKEN_NEW
 #define SECURITY_TYPE_NONE			BK_SECURITY_TYPE_NONE
 #define SECURITY_TYPE_WEP			BK_SECURITY_TYPE_WEP
 #define SECURITY_TYPE_WPA_TKIP		BK_SECURITY_TYPE_WPA_TKIP
@@ -1485,6 +1504,31 @@ static void HTTP_WiFiScanDone(void* ctxt, uint8_t param) {
 #define SC_RSSI apList.ApList[i].ApPower
 #define SC_SECURITY apList.ApList[i].security
 #define SC_FREE() if(apList.ApList != NULL) os_free(apList.ApList)
+#elif PLATFORM_ARMINO
+#define SECURITY_TYPE_NONE					WIFI_SECURITY_NONE
+#define SECURITY_TYPE_WEP					WIFI_SECURITY_WEP
+#define SECURITY_TYPE_WPA_TKIP				WIFI_SECURITY_WPA_TKIP
+#define SECURITY_TYPE_WPA_AES				WIFI_SECURITY_WPA_AES
+#define BK_SECURITY_TYPE_WPA_MIXED			WIFI_SECURITY_WPA_MIXED
+#define SECURITY_TYPE_WPA2_TKIP				WIFI_SECURITY_WPA2_TKIP
+#define SECURITY_TYPE_WPA2_AES				WIFI_SECURITY_WPA2_AES
+#define SECURITY_TYPE_WPA2_MIXED			WIFI_SECURITY_WPA2_MIXED
+#define BK_SECURITY_TYPE_WPA3_SAE			WIFI_SECURITY_WPA3_SAE
+#define BK_SECURITY_TYPE_WPA3_WPA2_MIXED	WIFI_SECURITY_WPA3_WPA2_MIXED
+#define BK_SECURITY_TYPE_EAP				WIFI_SECURITY_EAP
+#define BK_SECURITY_TYPE_OWE				WIFI_SECURITY_OWE
+#define SECURITY_TYPE_AUTO					WIFI_SECURITY_AUTO
+
+#define SC_SSID apList.ApList[i].ssid
+#define SC_CHANNEL apList.ApList[i].channel
+#define SC_RSSI apList.ApList[i].ApPower
+#define SC_SECURITY apList.ApList[i].security
+#define SC_FREE() if(apList.ApList != NULL) os_free(apList.ApList)
+
+#define bk_wlan_scan_ap_reg_cb(a) mhdr_scanu_reg_cb(a,0)
+#define bk_wlan_start_scan() do{ wifi_scan_config_t scan_config = {0}; bk_wifi_scan_start(scan_config); }while(0)
+#define bk_wlan_ap_is_up() 0
+#define wlan_ap_scan_result(a) NULL
 #else
 // only 32 chars in length, compared to new 33, so use strncpy
 #define SC_SSID scan_rst->res[i]->ssid
@@ -1500,14 +1544,14 @@ static const char* HTTP_WiFiSecurityName(wlan_sec_type_t sec) {
 	case SECURITY_TYPE_WEP: return "WEP";
 	case SECURITY_TYPE_WPA_TKIP: return "WPA-TKIP";
 	case SECURITY_TYPE_WPA_AES: return "WPA-AES";
-#ifdef PLATFORM_BEKEN_NEW
+#if PLATFORM_BEKEN_NEW || PLATFORM_ARMINO
 	case BK_SECURITY_TYPE_WPA_MIXED: return "WPA-Mixed";
 #endif
 	case SECURITY_TYPE_WPA2_TKIP: return "WPA2-TKIP";
 	case SECURITY_TYPE_WPA2_AES: return "WPA2-AES";
 	case SECURITY_TYPE_WPA2_MIXED: return "WPA2-Mixed";
 	// old sdk sees WPA3 or mixed WPA3 as WPA2-AES
-#ifdef PLATFORM_BEKEN_NEW
+#if PLATFORM_BEKEN_NEW || PLATFORM_ARMINO
 	case BK_SECURITY_TYPE_WPA3_SAE: return "WPA3-SAE";
 	case BK_SECURITY_TYPE_WPA3_WPA2_MIXED: return "WPA3/WPA2";
 	case BK_SECURITY_TYPE_EAP: return "EAP";
@@ -1689,7 +1733,7 @@ int http_fn_cfg_wifi(http_request_t* request) {
 			hprintf255(request, "</table><br>");
 		}
 
-#elif PLATFORM_BEKEN
+#elif PLATFORM_BEKEN || PLATFORM_ARMINO
 		// Covers every target built against the new Beken SDK (BK7231T/N/U, BK7238,
 		// BK7252, BK7252N). The two Beken branches above only handle the old Tuya
 		// based SDKs, which is why all of these used to end up in the TODO case.
@@ -1710,7 +1754,7 @@ int http_fn_cfg_wifi(http_request_t* request) {
 		else {
 			rtos_delay_milliseconds(HTTP_WIFI_SCAN_TIMEOUT_MS);
 		}
-#ifdef PLATFORM_BEKEN_NEW
+#if PLATFORM_BEKEN_NEW || PLATFORM_ARMINO
 		ScanResult_adv apList;
 		int res;
 		memset(&apList, 0, sizeof(apList));
@@ -1749,6 +1793,9 @@ int http_fn_cfg_wifi(http_request_t* request) {
 			hprintf255(request, "</table><br>");
 		}
 		SC_FREE();
+#elif PLATFORM_RTL8196C
+		extern void HAL_WiFi_Scan_HTML(http_request_t *request);
+		HAL_WiFi_Scan_HTML(request);
 #else
 		hprintf255(request, "TODO %s<br>", PLATFORM_MCU_NAME);
 #endif
@@ -2098,10 +2145,11 @@ HassDeviceInfo *hass_createEnumChannelInfo(int i) {
 		CMD_GenEnumValueTemplate(en, value_tmp, sizeof(value_tmp));
 		CMD_GenEnumCommandTemplate(en, command_tmp, sizeof(command_tmp));
 
-		strcpy(title, CHANNEL_GetLabel(i));
+		snprintf(title, sizeof(title), "%s", CHANNEL_GetLabel(i));
 		sprintf(stateTopic, "~/%i/get", i);
 		sprintf(cmdTopic, "~/%i/set", i);
 		dev_info = hass_createSelectEntityIndexedCustom(
+			i,
 			stateTopic,
 			cmdTopic,
 			en->numOptions,
@@ -2191,6 +2239,12 @@ void doHomeAssistantDiscovery(const char* topic, http_request_t* request) {
 				if (BIT_CHECK(flagsChannelPublished, i)) {
 					continue;
 				}
+#if ENABLE_DRIVER_XIAOMI_COMPACT4
+				if (XiaomiCompact4_ShouldSkipGenericHassDiscovery(i)) {
+					BIT_SET(flagsChannelPublished, i);
+					continue;
+				}
+#endif
 				if (type == ChType_Dimmer) {
 					brightness_scale = 100;
 					dimmer = i;
@@ -2214,6 +2268,12 @@ void doHomeAssistantDiscovery(const char* topic, http_request_t* request) {
 				if (BIT_CHECK(flagsChannelPublished, i)) {
 					continue;
 				}
+#if ENABLE_DRIVER_XIAOMI_COMPACT4
+				if (XiaomiCompact4_ShouldSkipGenericHassDiscovery(i)) {
+					BIT_SET(flagsChannelPublished, i);
+					continue;
+				}
+#endif
 				if (type == ChType_Toggle) {
 					toggle = i;
 					break;
@@ -2223,12 +2283,33 @@ void doHomeAssistantDiscovery(const char* topic, http_request_t* request) {
 			if (toggle == -1 || dimmer == -1) {
 				break;
 			}
+#if ENABLE_DRIVER_TUYAMCU
+			// On a TuyaMCU LED these raw channels are not the light. Real state
+			// lives in led_dimmer / led_basecolor_rgb, which the ENABLE_LED_BASIC
+			// block below already publishes. Advertising this pair as well gives
+			// HA a second light entity that is permanently stuck at 0. See #2218.
+			//
+			// Mark them published rather than just breaking out: otherwise the
+			// relay loop further down picks the unclaimed toggle up and exposes
+			// it as a switch instead, which is the same dead channel wearing a
+			// different hat.
+			if (TuyaMCU_HasLED()) {
+				BIT_SET(flagsChannelPublished, toggle);
+				BIT_SET(flagsChannelPublished, dimmer);
+				break;
+			}
+#endif
 
 			BIT_SET(flagsChannelPublished, toggle);
 			BIT_SET(flagsChannelPublished, dimmer);
 			dev_info = hass_init_light_singleColor_onChannels(toggle, dimmer, brightness_scale);
 			MQTT_QueuePublish(topic, dev_info->channel, hass_build_discovery_json(dev_info), OBK_PUBLISH_FLAG_RETAIN);
 			hass_free_device_info(dev_info);
+			// hass_free_device_info() takes the pointer by value and cannot clear
+			// this variable. The LED block below guards on "dev_info == NULL", so
+			// leaving it dangling makes that guard fail and the block then reads
+			// and re-frees freed memory. See issue #2230.
+			dev_info = NULL;
 			discoveryQueued = true;
 		}
 	}
@@ -2373,6 +2454,12 @@ void doHomeAssistantDiscovery(const char* topic, http_request_t* request) {
 		if (BIT_CHECK(flagsChannelPublished, i)) {
 			continue;
 		}
+#if ENABLE_DRIVER_XIAOMI_COMPACT4
+		if (XiaomiCompact4_ShouldSkipGenericHassDiscovery(i)) {
+			BIT_SET(flagsChannelPublished, i);
+			continue;
+		}
+#endif
 		dev_info = 0;
 		switch (type)
 		{
@@ -2604,15 +2691,20 @@ void doHomeAssistantDiscovery(const char* topic, http_request_t* request) {
 					// backlog setChannelType 3 OpenStopClose; scheduleHADiscovery 1
 					char stateTopic[16];
 					char cmdTopic[16];
-					// TODO: lengths
+					// CHANNEL_GetLabel returns a pointer to a shared static buffer
+					// for unlabelled channels, and hass_init_device_info calls it
+					// again internally - so copy the label before passing it on.
+					char title[64];
+					snprintf(title, sizeof(title), "%s", CHANNEL_GetLabel(i));
 					sprintf(stateTopic, "~/%i/get", i);
 					sprintf(cmdTopic, "~/%i/set", i);
 					dev_info = hass_createSelectEntityIndexed(
+						i,
 						stateTopic,
 						cmdTopic,
 						numOptions,
 						options,
-						CHANNEL_GetLabel(i)
+						title
 					);
 				}
 			}
@@ -2983,8 +3075,6 @@ int http_fn_cm(http_request_t* request) {
 				} else if (request->method == HTTP_POST || request->method == HTTP_PUT) {
 					http_getRawArg(request->bodystart, "cmnd", long_str_alloced, commandLen);
 				}
-				CMD_ExecuteCommand(long_str_alloced, COMMAND_FLAG_SOURCE_HTTP);
-
 				runHTTPCommandInternal(request, long_str_alloced);
 
 				free(long_str_alloced);
@@ -3226,7 +3316,7 @@ int http_fn_cfg_pins(http_request_t* request) {
 		si = PIN_GetPinRoleForPinIndex(i);
 		hprintf255(request, "f(\"");
 		if (alias) {
-#if defined(PLATFORM_BEKEN) || defined(WINDOWS)
+#if defined(PLATFORM_BEKEN) || defined(WINDOWS) || PLATFORM_ARMINO
 			hprintf255(request, "P%i (%s) ", i, alias);
 #else
 			poststr(request, alias);
@@ -3577,9 +3667,9 @@ int http_fn_cfg_dgr(http_request_t* request) {
 }
 #endif
 
-void OTA_RequestDownloadFromHTTP(const char* s) {
-#if PLATFORM_BEKEN
-	otarequest(s);
+int OTA_RequestDownloadFromHTTP(const char* s) {
+#if PLATFORM_BEKEN || PLATFORM_ARMINO || PLATFORM_MT7687
+	return otarequest(s);
 #elif PLATFORM_ECR6600
 	extern int http_client_download_file(const char* url);
 	extern int ota_done(bool reset);
@@ -3587,6 +3677,7 @@ void OTA_RequestDownloadFromHTTP(const char* s) {
 	int ret = http_client_download_file(s);
 	if(ret != -1) ota_done(1);
 	else ota_done(0);
+	return ret == -1 ? -1 : 0;
 #elif PLATFORM_W600 || PLATFORM_W800
 	t_http_fwup(s);
 #elif PLATFORM_XRADIO
@@ -3597,7 +3688,7 @@ void OTA_RequestDownloadFromHTTP(const char* s) {
 	if(ota_get_image(OTA_PROTOCOL_HTTP, s) != OTA_STATUS_OK)
 	{
 		addLogAdv(LOG_ERROR, LOG_FEATURE_HTTP, "OTA http get image failed");
-		return;
+		return -1;
 	}
 
 	if(ota_get_verify_data(&verify_data) != OTA_STATUS_OK)
@@ -3614,7 +3705,7 @@ void OTA_RequestDownloadFromHTTP(const char* s) {
 	if(ota_verify_image(verify_type, verify_value) != OTA_STATUS_OK)
 	{
 		addLogAdv(LOG_ERROR, LOG_FEATURE_HTTP, "OTA http verify image failed");
-		return;
+		return -1;
 	}
 
 	ota_reboot();
@@ -3645,7 +3736,9 @@ exit:
 	ota_update_deinit(ctx);
 	addLogAdv(LOG_ERROR, LOG_FEATURE_HTTP, "OTA failed");
 	if(ctx) free(ctx);
+	return -1;
 #endif
+	return 0;
 }
 int http_fn_ota_exec(http_request_t* request) {
 	char tmpA[128];
@@ -3671,7 +3764,7 @@ int http_fn_ota(http_request_t* request) {
 	poststr(request, "<h3>Sorry, OTA update not implemented for " DEVICENAME_PREFIX_FULL " </h3>");
 #else
 	poststr(request, "<p>It's recommended to use the OTA option in the Web Application, where you can easily drag and drop files.<br><br>If you have an HTTP server providing the OTA file, you may enter the URL below. "
-#if PLATFORM_BEKEN
+#if PLATFORM_BEKEN || PLATFORM_ARMINO
 	" On Beken platforms, the .rbl file is used for OTA updates."
 #endif
 	"</p>");

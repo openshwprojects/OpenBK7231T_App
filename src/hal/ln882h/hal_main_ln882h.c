@@ -47,6 +47,13 @@ void usr_app_task_entry(void *params)
 #endif
 	wifi_manager_init();
 
+#if PLATFORM_LN882H
+	// Wi-Fi lib v1.8.1 defaults 11n off; keep the previous OpenBeken behavior.
+	if (wifi_set_11n_enable(1) != WIFI_ERR_NONE) {
+		LOG(LOG_LVL_ERROR, "Failed to enable Wi-Fi 11n\r\n");
+	}
+#endif
+
 	int8_t cap_comp = 0;
 	uint16_t adc_val = 0;
 
