@@ -57,7 +57,7 @@ static driver_t g_drivers[] = {
 #if ENABLE_DRIVER_TUYAMCU
 	//drvdetail:{"name":"TuyaMCU",
 	//drvdetail:"title":"TODO",
-	//drvdetail:"descr":"TuyaMCU is a protocol used for communication between WiFI module and external MCU. This protocol is using usually RX1/TX1 port of BK chips. See [TuyaMCU dimmer example](https://www.elektroda.com/rtvforum/topic3929151.html), see [TH06 LCD humidity/temperature sensor example](https://www.elektroda.com/rtvforum/topic3942730.html), see [fan controller example](https://www.elektroda.com/rtvforum/topic3908093.html), see [simple switch example](https://www.elektroda.com/rtvforum/topic3906443.html)",
+	//drvdetail:"descr":"Connects OpenBeken to an external microcontroller using the TuyaMCU protocol over UART, usually on RX1/TX1 on Beken chips. See [TuyaMCU dimmer example](https://www.elektroda.com/rtvforum/topic3929151.html), [TH06 LCD humidity/temperature sensor example](https://www.elektroda.com/rtvforum/topic3942730.html), [fan controller example](https://www.elektroda.com/rtvforum/topic3908093.html), [simple switch example](https://www.elektroda.com/rtvforum/topic3906443.html).",
 	//drvdetail:"requires":""}
 	{ "TuyaMCU",                             // Driver Name
 	TuyaMCU_Init,                            // Init
@@ -71,7 +71,7 @@ static driver_t g_drivers[] = {
 	},
 	//drvdetail:{"name":"tmSensor",
 	//drvdetail:"title":"TODO",
-	//drvdetail:"descr":"The tmSensor must be used only when TuyaMCU is already started. tmSensor is a TuyaMcu Sensor, it's used for Low Power TuyaMCU communication on devices like TuyaMCU door sensor, or TuyaMCU humidity sensor. After device reboots, tmSensor uses TuyaMCU to request data update from the sensor and reports it on MQTT. Then MCU turns off WiFi module again and goes back to sleep. See an [example door sensor here](https://www.elektroda.com/rtvforum/topic3914412.html).",
+	//drvdetail:"descr":"Start TuyaMCU before tmSensor. On low-power devices such as door and humidity sensors, tmSensor requests an update from the MCU after boot and reports it over MQTT. The MCU can then switch off the Wi-Fi module and return to sleep. See the [example door sensor here](https://www.elektroda.com/rtvforum/topic3914412.html).",
 	//drvdetail:"requires":""}
 	{ "tmSensor",                            // Driver Name
 	TuyaMCU_Sensor_Init,                     // Init
@@ -87,7 +87,7 @@ static driver_t g_drivers[] = {
 #if ENABLE_DRIVER_ROOMBA
 	//drvdetail:{"name":"Roomba",
 	//drvdetail:"title":"Roomba",
-	//drvdetail:"descr":"Roomba OI Driver",
+	//drvdetail:"descr":"Controls compatible iRobot Roomba vacuums over UART using the Open Interface (OI) protocol. Supports cleaning, spot cleaning and docking, and reports sensor data over MQTT.",
 	//drvdetail:"requires":""}
 	{ "Roomba",                                 // Driver Name
 	Roomba_Init,                                // Init
@@ -151,7 +151,7 @@ static driver_t g_drivers[] = {
 #if ENABLE_DRIVER_FREEZE
 	//drvdetail:{"name":"Freeze",
 	//drvdetail:"title":"TODO",
-	//drvdetail:"descr":"Freeze is a test driver for watchdog. Enabling this will freeze device main loop.",
+	//drvdetail:"descr":"Tests the watchdog by deliberately freezing the main loop. Starting this driver makes the device unresponsive until it resets.",
 	//drvdetail:"requires":""}
 	{ "Freeze",                              // Driver Name
 	Freeze_Init,                             // Init
@@ -315,7 +315,7 @@ static driver_t g_drivers[] = {
 #if ENABLE_DRIVER_TCL
 	//drvdetail:{"name":"TCL",
 	//drvdetail:"title":"TCL",
-	//drvdetail:"descr":"Driver for TCL-based air conditioners",
+	//drvdetail:"descr":"Controls compatible TCL air conditioners over UART. Sets the operating mode, fan speed, target temperature and louvre swing, and reports the current settings and temperature over MQTT.",
 	//drvdetail:"requires":""}
 	{ "TCL",                                 // Driver Name
 	TCL_Init,                                // Init
@@ -331,7 +331,7 @@ static driver_t g_drivers[] = {
 #if ENABLE_DRIVER_OPENWEATHERMAP
 	//drvdetail:{"name":"OpenWeatherMap",
 	//drvdetail:"title":"TODO",
-	//drvdetail:"descr":"OpenWeatherMap integration allows you to fetch current weather for your lat/long. You can later extract temperatura, humidity and pressure data and display it on main page.",
+	//drvdetail:"descr":"Fetches current weather for a given latitude and longitude. Use `owm_channels` to map temperature, humidity and pressure to channels. Readings also appear on the device web page.",
 	//drvdetail:"requires":""}
 	{ "OpenWeatherMap",                      // Driver Name
 	DRV_OpenWeatherMap_Init,                 // Init
@@ -395,7 +395,7 @@ static driver_t g_drivers[] = {
 #if ENABLE_NTP
 	//drvdetail:{"name":"NTP",
 	//drvdetail:"title":"TODO",
-	//drvdetail:"descr":"NTP driver is required to get current time and date from web. Without it, there is no correct datetime. Put 'startDriver NTP' in short startup line or autoexec.bat to run it on start.",
+	//drvdetail:"descr":"Synchronises the device clock with an NTP server. Add `startDriver NTP` to the short startup command or `autoexec.bat` to start it at boot.",
 	//drvdetail:"requires":""}
 	{ "NTP",                                 // Driver Name
 	NTP_Init,                                // Init
@@ -411,7 +411,7 @@ static driver_t g_drivers[] = {
 #if ENABLE_DRIVER_DS3231
 	//drvdetail:{"name":"DS3231",
 	//drvdetail:"title":"TODO",
-	//drvdetail:"descr":"Driver for DS3231 RTC.\nStart with \"startdriver DS3231 &lt;CLK-Pin&gt; &lt;DATA-Pin&gt; [&lt;optional sync&gt;]\".\nSync values: 0 - do nothing / 1: set device clock to RTC on driver start / 2: regulary (every minute) set device clock to RTC (so RTC is time source)",
+	//drvdetail:"descr":"Reads a DS3231 real-time clock over I2C. Use `startDriver DS3231 [SCL] [SDA] [sync]`. To set the device clock from the RTC, choose 1 at startup or 2 at startup and every minute. The default (0) disables automatic synchronisation from the RTC.",
 	//drvdetail:"requires":""}
 	{ "DS3231",                              // Driver Name
    	DS3231_Init,                             // Init
@@ -427,7 +427,7 @@ static driver_t g_drivers[] = {
 #if ENABLE_DRIVER_DCF77
 	//drvdetail:{"name":"DCF77",
 	//drvdetail:"title":"TODO",
-	//drvdetail:"descr":"Decoding DCF77 signal (german radio time source sending near Frankfurt Main, Germany)",
+	//drvdetail:"descr":"Decodes the DCF77 radio time signal transmitted near Frankfurt am Main, Germany.",
 	//drvdetail:"requires":""}
 	{ "DCF77",                              // Driver Name
    	DCF77_Init,                              // Init
@@ -511,7 +511,7 @@ static driver_t g_drivers[] = {
 #if ENABLE_TEST_COMMANDS
 	//drvdetail:{"name":"Test",
 	//drvdetail:"title":"TODO",
-	//drvdetail:"descr":"Self test of the device",
+	//drvdetail:"descr":"Registers `StartTest` to run built-in checks for memory allocation, string handling, JSON and LittleFS. Results are logged as each test runs.",
 	//drvdetail:"requires":""}
 	{ "Test",                                // Driver Name
 	Test_Init,                               // Init
@@ -799,7 +799,7 @@ static driver_t g_drivers[] = {
 #if ENABLE_DRIVER_SM16703P
 	//drvdetail:{"name":"SM16703P",
 	//drvdetail:"title":"TODO",
-	//drvdetail:"descr":"SM16703P is an individually addressable LEDs controller like WS2812B. Currently SM16703P LEDs are supported through hardware SPI, LEDs data should be connected to P16 (MOSI), [here you can read](https://www.elektroda.com/rtvforum/topic4005865.html) how to break it out on CB2S.",
+	//drvdetail:"descr":"Controls individually addressable SM16703P LEDs over hardware SPI. On the CB2S, connect the data line to P16 (MOSI). See [how to access P16 on the CB2S](https://www.elektroda.com/rtvforum/topic4005865.html).",
 	//drvdetail:"requires":""}
 	{ "SM16703P",                            // Driver Name
 	SM16703P_Init,                           // Init
@@ -863,7 +863,7 @@ static driver_t g_drivers[] = {
 #if ENABLE_DRIVER_IR2
 	//drvdetail:{"name":"IR2",
 	//drvdetail:"title":"TODO",
-	//drvdetail:"descr":"simple IR2 driver for sending captures from flipper zero",
+	//drvdetail:"descr":"Transmits raw infrared pulse sequences such as captures from a Flipper Zero. Configure the output with `SetupIR2` and transmit with `SendIR2`.",
 	//drvdetail:"requires":""}
 	{ "IR2",                                 // Driver Name
 	DRV_IR2_Init,                            // Init
@@ -911,7 +911,7 @@ static driver_t g_drivers[] = {
 #if ENABLE_DRIVER_DDP
 	//drvdetail:{"name":"DDP",
 	//drvdetail:"title":"TODO",
-	//drvdetail:"descr":"DDP is a LED control protocol that is using UDP. You can use xLights or any other app to control OBK LEDs that way. See [DDP topic](https://www.elektroda.com/rtvforum/topic4040325.html)",
+	//drvdetail:"descr":"Receives DDP lighting data over UDP from xLights or another compatible sender to control LEDs. See the [DDP topic](https://www.elektroda.com/rtvforum/topic4040325.html).",
 	//drvdetail:"requires":""}
 	{ "DDP",                                 // Driver Name
 	DRV_DDP_Init,                            // Init
@@ -991,7 +991,7 @@ static driver_t g_drivers[] = {
 #if ENABLE_TASMOTADEVICEGROUPS
 	//drvdetail:{"name":"DGR",
 	//drvdetail:"title":"TODO",
-	//drvdetail:"descr":"Tasmota Device groups driver. See [forum example](https://www.elektroda.com/rtvforum/topic3925472.html) and [video tutorial](https://www.youtube.com/watch?v=e1xcq3OUR5M&ab_channel=Elektrodacom)",
+	//drvdetail:"descr":"Uses Tasmota Device Groups to share power state, brightness and light colour between devices in the same group over UDP multicast. See the [forum example](https://www.elektroda.com/rtvforum/topic3925472.html) and [video tutorial](https://www.youtube.com/watch?v=e1xcq3OUR5M&ab_channel=Elektrodacom).",
 	//drvdetail:"requires":""}
 	{ "DGR",                                 // Driver Name
 	DRV_DGR_Init,                            // Init
@@ -1039,7 +1039,7 @@ static driver_t g_drivers[] = {
 #if defined(PLATFORM_BEKEN) || defined(WINDOWS)
 	//drvdetail:{"name":"PWMToggler",
 	//drvdetail:"title":"TODO",
-	//drvdetail:"descr":"PWMToggler is a custom abstraction layer that can run on top of raw PWM channels. It provides ability to turn off/on the PWM while keeping it's value, which is not possible by direct channel operations. It can be used for some custom devices with extra lights/lasers. See example [here](https://www.elektroda.com/rtvforum/topic3939064.html).",
+	//drvdetail:"descr":"Switches a PWM output off and back on while preserving its previous level. Useful for auxiliary lights or lasers. See the [example](https://www.elektroda.com/rtvforum/topic3939064.html).",
 	//drvdetail:"requires":""}
 	{ "PWMToggler",                          // Driver Name
 	DRV_InitPWMToggler,                      // Init
@@ -1053,7 +1053,7 @@ static driver_t g_drivers[] = {
 	},
 	//drvdetail:{"name":"DoorSensor",
 	//drvdetail:"title":"TODO",
-	//drvdetail:"descr":"DoorSensor is using deep sleep to preserve battery. This is used for devices without TuyaMCU, where BK deep sleep and wakeup on GPIO is used. This drives requires you to set a DoorSensor pin. Change on door sensor pin wakes up the device. If there are no changes for some time, device goes to sleep. See example [here](https://www.elektroda.com/rtvforum/topic3960149.html). If your door sensor does not wake up in certain pos, please use DSEdge command (try all 3 options, default is 2). ",
+	//drvdetail:"descr":"Saves battery power on door sensors without a TuyaMCU. Configure a `DoorSensor` pin to wake the device when its state changes. The device returns to deep sleep after inactivity. If it only wakes in one position, check `DSEdge` (0 for rising, 1 for falling, 2 for automatic selection by default). See the [example](https://www.elektroda.com/rtvforum/topic3960149.html).",
 	//drvdetail:"requires":""}
 	{ "DoorSensor",                          // Driver Name
 	DoorDeepSleep_Init,                      // Init
@@ -1069,7 +1069,7 @@ static driver_t g_drivers[] = {
 #if ENABLE_DRIVER_ADCBUTTON
 	//drvdetail:{"name":"ADCButton",
 	//drvdetail:"title":"TODO",
-	//drvdetail:"descr":"This allows you to connect multiple buttons on single ADC pin. Each button must have a different resistor value, this works by probing the voltage on ADC from a resistor divider. You need to select AB_Map first. See forum post for [details](https://www.elektroda.com/rtvforum/viewtopic.php?p=20541973#20541973).",
+	//drvdetail:"descr":"Reads multiple buttons on one ADC pin. Each button uses a different resistor to produce a distinct voltage. Configure the mapping with `AB_Map` first. See the [forum post](https://www.elektroda.com/rtvforum/viewtopic.php?p=20541973#20541973).",
 	//drvdetail:"requires":""}
 	{ "ADCButton",                           // Driver Name
 	DRV_ADCButton_Init,                      // Init
@@ -1143,7 +1143,7 @@ static driver_t g_drivers[] = {
 	},
 	//drvdetail:{"name":"SM2235",
 	//drvdetail:"title":"TODO",
-	//drvdetail:"descr":"SM2335 andd SM2235 custom-'I2C' LED driver for RGBCW lights. This will start automatically if you set both SM2235 pin roles. This may need you to remap the RGBCW indexes with SM2235_Map command. This driver also works for SM2185N.",
+	//drvdetail:"descr":"Drives RGBCW lights using SM2235 or SM2335 chips. Assign both SM2235 pin roles to start the driver automatically. Use `SM2235_Map` if the colour channels are in the wrong order. Some SM2185N devices also work with this driver.",
 	//drvdetail:"requires":""}
 	{ "SM2235",                              // Driver Name
 	SM2235_Init,                             // Init
@@ -1159,7 +1159,7 @@ static driver_t g_drivers[] = {
 #if ENABLE_DRIVER_SSD1306
 	//drvdetail:{"name":"SSD1306",
 	//drvdetail:"title":"TODO",
-	//drvdetail:"descr":"SSD1306 OLEd 128x32 I2C display driver.",
+	//drvdetail:"descr":"Drives a 128x32 SSD1306 OLED display over I2C.",
 	//drvdetail:"requires":""}
 	{ "SSD1306",                              // Driver Name
 		SSD1306_DRV_Init,                             // Init
@@ -1175,7 +1175,7 @@ static driver_t g_drivers[] = {
 #if ENABLE_DRIVER_BMP280
 	//drvdetail:{"name":"BMP280",
 	//drvdetail:"title":"TODO",
-	//drvdetail:"descr":"BMP280 is a Temperature and Pressure sensor with I2C interface.",
+	//drvdetail:"descr":"Reads temperature and pressure from a BMP280 or BME280 over software I2C, plus humidity on the BME280. The optional address argument is 236 for 0x76 (default) or 238 for 0x77.",
 	//drvdetail:"requires":""}
 	{ "BMP280",                              // Driver Name
 	BMP280_Init,                             // Init
@@ -1207,7 +1207,7 @@ static driver_t g_drivers[] = {
 #if ENABLE_DRIVER_BMPI2C
 		//drvdetail:{"name":"BMPI2C",
 		//drvdetail:"title":"TODO",
-		//drvdetail:"descr":"Driver for BMP085, BMP180, BMP280, BME280, BME68X sensors with I2C interface.",
+		//drvdetail:"descr":"Supports BMP085, BMP180, BMP280, BME280 and BME68x sensors over software I2C. Provides calibration offsets and an adjustable measurement interval. The address argument is 0 for 0x77 (default) or 1 for 0x76.",
 		//drvdetail:"requires":""}
 	{ "BMPI2C",                              // Driver Name
 	BMPI2C_Init,                             // Init
@@ -1223,7 +1223,7 @@ static driver_t g_drivers[] = {
 #if ENABLE_DRIVER_CHT83XX
 	//drvdetail:{"name":"CHT83XX",
 	//drvdetail:"title":"TODO",
-	//drvdetail:"descr":"CHT8305, CHT8310 and CHT8315 are a Temperature and Humidity sensors with I2C interface.",
+	//drvdetail:"descr":"Reads temperature and humidity from CHT8305, CHT8310 and CHT8315 sensors over I2C.",
 	//drvdetail:"requires":""}
 	{ "CHT83XX",                             // Driver Name
 	CHT83XX_Init,                            // Init
@@ -1239,7 +1239,7 @@ static driver_t g_drivers[] = {
 #if ENABLE_DRIVER_MCP9808
 	//drvdetail:{"name":"MCP9808",
 	//drvdetail:"title":"TODO",
-	//drvdetail:"descr":"MCP9808 is a Temperature sensor with I2C interface and an external wakeup pin, see [docs](https://www.elektroda.pl/rtvforum/topic3988466.html).",
+	//drvdetail:"descr":"Reads an MCP9808 temperature sensor over I2C. The sensor has an external wake-up pin. See the [docs](https://www.elektroda.pl/rtvforum/topic3988466.html).",
 	//drvdetail:"requires":""}
 	{ "MCP9808",                             // Driver Name
 	MCP9808_Init,                            // Init
@@ -1271,7 +1271,7 @@ static driver_t g_drivers[] = {
 #if ENABLE_DRIVER_ADCSMOOTHER
 	//drvdetail:{"name":"ADCSmoother",
 	//drvdetail:"title":"TODO",
-	//drvdetail:"descr":"ADCSmoother is used for 3-way stairs switches synchronized via extra wire.",
+	//drvdetail:"descr":"Averages ADC samples and reports the result on one channel. A second channel indicates whether the average exceeds a configured threshold. Useful for three-way light switches linked by a signal wire.",
 	//drvdetail:"requires":""}
 	{ "ADCSmoother",                         // Driver Name
 	DRV_ADCSmoother_Init,                    // Init
@@ -1351,7 +1351,7 @@ static driver_t g_drivers[] = {
 #if ENABLE_DRIVER_DS1820
 	//drvdetail:{"name":"DS1820",
 	//drvdetail:"title":"TODO",
-	//drvdetail:"descr":"Very simple driver for oneWire temperature sensor DS1820.",
+	//drvdetail:"descr":"Reads a single 1-Wire temperature sensor on the first `DS1820_IO` pin. The assigned channel stores the temperature in hundredths of a degree Celsius. For multiple sensors, use `DS1820_FULL`.",
 	//drvdetail:"requires":""}
 	{ "DS1820",                              // Driver Name
 	DS1820_driver_Init,                      // Init
@@ -1367,7 +1367,7 @@ static driver_t g_drivers[] = {
 #if ENABLE_DRIVER_DS1820_FULL
 	//drvdetail:{"name":"DS1820_FULL",
 	//drvdetail:"title":"TODO",
-	//drvdetail:"descr":"Driver for oneWire temperature sensor DS18(B)20.",
+	//drvdetail:"descr":"Identifies multiple 1-Wire temperature sensors by address, including sensors sharing a `DS1820_IO` pin. Use `DS1820_FULL_scansensors` to rescan and `DS1820_FULL_setsensor` to assign names and channels.",
 	//drvdetail:"requires":""}
 	{ "DS1820_FULL",                         // Driver Name
 	DS1820_full_driver_Init,                 // Init
@@ -1428,7 +1428,7 @@ static driver_t g_drivers[] = {
 	},
 	//drvdetail:{"name":"TM1638",
 	//drvdetail:"title":"TODO",
-	//drvdetail:"descr":"Driver for 7-segment LED display with DIO/CLK/STB interface. TM1638 is very similiar to GN6932 and TM1637. See [this topic](https://www.elektroda.com/rtvforum/viewtopic.php?p=20553628#20553628) for details.",
+	//drvdetail:"descr":"Drives a 7-segment LED display with a DIO/CLK/STB interface. TM1638 is very similar to GN6932 and TM1637. See [this topic](https://www.elektroda.com/rtvforum/viewtopic.php?p=20553628#20553628) for details.",
 	//drvdetail:"requires":""}
 	{ "TM1638",                              // Driver Name
 	TM1638_Init,                             // Init
@@ -1442,7 +1442,7 @@ static driver_t g_drivers[] = {
 	},
 	//drvdetail:{"name":"HD2015",
 	//drvdetail:"title":"TODO",
-	//drvdetail:"descr":"Driver for 7-segment LED display with I2C-like interface. Seems to be compatible with TM1650. HD2015 is very similiar to GN6932 and TM1637. See [this topic](https://www.elektroda.com/rtvforum/topic4052946.html) for details.",
+	//drvdetail:"descr":"Drives a 7-segment LED display with an I2C-like interface. Seems to be compatible with TM1650. HD2015 is very similar to GN6932 and TM1637. See [this topic](https://www.elektroda.com/rtvforum/topic4052946.html) for details.",
 	//drvdetail:"requires":""}
 	{ "HD2015",                              // Driver Name
 	HD2015_Init,                             // Init
@@ -1570,7 +1570,7 @@ static driver_t g_drivers[] = {
 #if ENABLE_DRIVER_UART_TCP
 	//drvdetail:{"name":"UartTCP",
 	//drvdetail:"title":"TODO",
-	//drvdetail:"descr":"UART to TCP bridge, mainly for WiFi Zigbee coordinators.",
+	//drvdetail:"descr":"Bridges UART and TCP, for example to connect a Zigbee coordinator over Wi-Fi.",
 	//drvdetail:"requires":""}
 	{ "UartTCP",                             // Driver Name
 	UART_TCP_Init,                           // Init
@@ -1602,7 +1602,7 @@ static driver_t g_drivers[] = {
 #if PLATFORM_TXW81X
 	//drvdetail:{"name":"TXWCAM",
 	//drvdetail:"title":"TODO",
-	//drvdetail:"descr":"TXW81X Camera.",
+	//drvdetail:"descr":"Starts the TXW81X camera stream. Use `CAM_Show_Timestamp 1` to overlay the device time on the image. Start NTP for an accurate timestamp.",
 	//drvdetail:"requires":""}
 	{ "TXWCAM",                              // Driver Name
 	TXW_Cam_Init,                            // Init
@@ -1618,7 +1618,7 @@ static driver_t g_drivers[] = {
 #if ENABLE_DRIVER_NEO6M
 	//drvdetail:{"name":"NEO6M",
 	//drvdetail:"title":"TODO",
-	//drvdetail:"descr":"NEO6M is a GPS chip which uses UART protocol for communication. By default, it uses 9600 baud, but you can also enable it with other baud rates by using 'startDriver NEO6M <rate>'.",
+	//drvdetail:"descr":"Reads GPS data from a NEO-6M over UART at 9600 baud by default. Use `startDriver NEO6M <rate>` to change the baud rate or `startDriver NEO6M setclock` to synchronise the device clock with GPS time after a fix.",
 	//drvdetail:"requires":""}
 	{ "NEO6M",                               // Driver Name
 	NEO6M_UART_Init,                         // Init
@@ -1650,7 +1650,7 @@ static driver_t g_drivers[] = {
 #if ENABLE_DRIVER_TINYIR_NEC
 	//drvdetail:{"name":"TinyIR_NEC",
 	//drvdetail:"title":"TODO",
-	//drvdetail:"descr":"NEC-only IR receiver",
+	//drvdetail:"descr":"Receives NEC infrared remote signals on `IRRecv` or `IRRecv_nPup` and raises an `IR_NEC` event with the address and command. Receive only.",
 	//drvdetail:"requires":""}
 	{ "TinyIR_NEC",      // Driver Name
 	TinyIR_NEC_Init,     // Init
@@ -1666,7 +1666,7 @@ static driver_t g_drivers[] = {
 #if ENABLE_DRIVER_MQTTSERVER
 	//drvdetail:{"name":"mqttServer",
 	//drvdetail:"title":"TODO",
-	//drvdetail:"descr":"MQTT Server driver.",
+	//drvdetail:"descr":"Runs an MQTT broker on the device. It listens on TCP port 1883 by default and forwards messages to subscribed clients. Use `ms_port` to change the port.",
 	//drvdetail:"requires":""}
 	{ "mqttServer",                          // Driver Name
 	DRV_MQTTServer_Init,                     // Init
@@ -1698,7 +1698,7 @@ static driver_t g_drivers[] = {
 #if ENABLE_DRIVER_IR_PROXY
 	//drvdetail:{"name":"IR_Proxy",
 	//drvdetail:"title":"MQTT IR Proxy",
-	//drvdetail:"descr":"MQTT IR Proxy for Home Assistant",
+	//drvdetail:"descr":"Bridges raw infrared signals and MQTT for Home Assistant. Publishes received pulse timings on `infrared/recv` and accepts timings for transmission on `infrared/send` under the device topic. Configure a receiver, a transmitter or both.",
 	//drvdetail:"requires":""}
 	{ "IR_Proxy",          // Driver Name
 	IR_Proxy_Init,         // Init
