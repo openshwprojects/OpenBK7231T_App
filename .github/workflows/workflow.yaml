@@ -520,6 +520,15 @@ jobs:
           python3 -m unittest discover -s scripts -p test_enabled_features.py
           python3 scripts/enabled_features.py render ../assets "${{ needs.refs.outputs.version }}" "$GITHUB_SHA"
           cat ../assets/enabledFeatures.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Check upstream driver snapshot
+        if: >-
+          steps.catalogue.outcome == 'success' &&
+          github.event_name == 'push' &&
+          github.repository == 'openshwprojects/OpenBK7231T_App' &&
+          github.ref == 'refs/heads/main'
+        continue-on-error: true
+        working-directory: source
+        run: python3 scripts/enabled_features.py check-snapshot ../assets >> "$GITHUB_STEP_SUMMARY"
       - name: Report unavailable catalogue
         if: steps.catalogue.outcome == 'failure'
         run: |
