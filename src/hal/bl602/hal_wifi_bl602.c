@@ -161,7 +161,7 @@ int HAL_GetWifiStrength()
 }
 
 #if PLATFORM_BL602
-// Get WiFi Information (SSID / BSSID) - e.g. to display on status page 
+// Get WiFi Information (SSID / BSSID) - e.g. to display on status page
 // use bl_wifi_sta_info_get(bl_wifi_ap_info_t* sta_info); or bl_wifi_ap_info_get(bl_wifi_ap_info_t* ap_info);
 //        ef_get_env_blob((const char *)WIFI_AP_PSM_INFO_CHANNEL, val_buf, val_len, NULL);
 //        ef_get_env_blob((const char *)WIFI_AP_PSM_INFO_BSSID, val_buf, val_len, NULL);
@@ -362,7 +362,6 @@ void HAL_ConnectToWiFi(const char* ssid, const char* psk, obkStaticIP_t* ip)
 		MGMR_IP_SET(*(int*)ip->localIPAddr, *(int*)ip->netMask, *(int*)ip->gatewayIPAddr, *(int*)ip->dnsServerIpAddr, 0);
 	}
 	struct netif* netif = wifi_mgmr_sta_netif_get();
-	netif_set_hostname(netif, DeviceInfo_GetHostName());
 #if ENABLE_WIFI_SETUP
 	g_staFailureCode = STA_FAILURE_NONE;
 	g_staFailureReason = 0;
@@ -374,6 +373,9 @@ void HAL_ConnectToWiFi(const char* ssid, const char* psk, obkStaticIP_t* ip)
 	if(g_powersave) wifi_mgmr_sta_ps_exit();
 
 	wifi_interface_t wifi_interface = wifi_mgmr_sta_enable();
+	// the first enable adds the netif, whose init (bl606a0_wifi_netif_init)
+	// points the hostname at the SDK's default
+	netif_set_hostname(netif, DeviceInfo_GetHostName());
 	// the SDK refuses an empty password; an open network needs NULL
 	if (wifi_mgmr_sta_connect_mid(&wifi_interface,
 		(char*)ssid,
@@ -387,6 +389,7 @@ void HAL_ConnectToWiFi(const char* ssid, const char* psk, obkStaticIP_t* ip)
 			"and the password empty, 5, or 8-63 characters");
 	}
 #else
+	netif_set_hostname(netif, DeviceInfo_GetHostName());
 	wifi_sta_connect((char*)ssid, (char*)psk, NULL, NULL, 1, 0, 0, ip->localIPAddr[0] == 0 ? 1 : 0);
 #endif
 
