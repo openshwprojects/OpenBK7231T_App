@@ -57,7 +57,7 @@ static driver_t g_drivers[] = {
 #if ENABLE_DRIVER_TUYAMCU
 	//drvdetail:{"name":"TuyaMCU",
 	//drvdetail:"title":"TODO",
-	//drvdetail:"descr":"Connects OpenBeken to an external microcontroller using the TuyaMCU protocol over UART, usually on RX1/TX1 on Beken chips. See [TuyaMCU dimmer example](https://www.elektroda.com/rtvforum/topic3929151.html), [TH06 LCD humidity/temperature sensor example](https://www.elektroda.com/rtvforum/topic3942730.html), [fan controller example](https://www.elektroda.com/rtvforum/topic3908093.html), [simple switch example](https://www.elektroda.com/rtvforum/topic3906443.html).",
+	//drvdetail:"descr":"TuyaMCU is a protocol used for communication between a Wi-Fi module and an external MCU. This protocol usually uses the RX1/TX1 port on BK chips. See [TuyaMCU dimmer example](https://www.elektroda.com/rtvforum/topic3929151.html), see [TH06 LCD humidity/temperature sensor example](https://www.elektroda.com/rtvforum/topic3942730.html), see [fan controller example](https://www.elektroda.com/rtvforum/topic3908093.html), see [simple switch example](https://www.elektroda.com/rtvforum/topic3906443.html)",
 	//drvdetail:"requires":""}
 	{ "TuyaMCU",                             // Driver Name
 	TuyaMCU_Init,                            // Init
@@ -411,7 +411,7 @@ static driver_t g_drivers[] = {
 #if ENABLE_DRIVER_DS3231
 	//drvdetail:{"name":"DS3231",
 	//drvdetail:"title":"TODO",
-	//drvdetail:"descr":"Reads a DS3231 real-time clock over I2C. Use `startDriver DS3231 <SCL> <SDA> [sync]`. Both pins are required. Set sync to 1 to read the RTC into the device clock at startup or 2 to do so at startup and every minute. The default (0) disables automatic synchronisation from the RTC.",
+	//drvdetail:"descr":"Driver for DS3231 RTC.\nStart with \"startdriver DS3231 &lt;CLK-Pin&gt; &lt;DATA-Pin&gt; [&lt;optional sync&gt;]\". Both pins are required.\nSync values: 0 - do nothing / 1: set device clock to RTC on driver start / 2: regularly (every minute) set device clock to RTC (so RTC is time source)",
 	//drvdetail:"requires":""}
 	{ "DS3231",                              // Driver Name
    	DS3231_Init,                             // Init
@@ -427,7 +427,7 @@ static driver_t g_drivers[] = {
 #if ENABLE_DRIVER_DCF77
 	//drvdetail:{"name":"DCF77",
 	//drvdetail:"title":"TODO",
-	//drvdetail:"descr":"Decodes the DCF77 radio time signal transmitted near Frankfurt am Main, Germany.",
+	//drvdetail:"descr":"Decoding the DCF77 signal (German radio time source transmitting near Frankfurt am Main, Germany)",
 	//drvdetail:"requires":""}
 	{ "DCF77",                              // Driver Name
    	DCF77_Init,                              // Init
@@ -799,7 +799,7 @@ static driver_t g_drivers[] = {
 #if ENABLE_DRIVER_SM16703P
 	//drvdetail:{"name":"SM16703P",
 	//drvdetail:"title":"TODO",
-	//drvdetail:"descr":"Controls individually addressable SM16703P LEDs over hardware SPI. On the CB2S, connect the data line to P16 (MOSI). See [how to access P16 on the CB2S](https://www.elektroda.com/rtvforum/topic4005865.html).",
+	//drvdetail:"descr":"SM16703P is an individually addressable LED controller like the WS2812B. Currently, SM16703P LEDs are supported through hardware SPI. The LED data line should be connected to P16 (MOSI). [Here you can read](https://www.elektroda.com/rtvforum/topic4005865.html) how to break it out on CB2S.",
 	//drvdetail:"requires":""}
 	{ "SM16703P",                            // Driver Name
 	SM16703P_Init,                           // Init
@@ -1159,7 +1159,7 @@ static driver_t g_drivers[] = {
 #if ENABLE_DRIVER_SSD1306
 	//drvdetail:{"name":"SSD1306",
 	//drvdetail:"title":"TODO",
-	//drvdetail:"descr":"Drives a 128x32 SSD1306 OLED display over I2C.",
+	//drvdetail:"descr":"SSD1306 OLED 128x32 I2C display driver.",
 	//drvdetail:"requires":""}
 	{ "SSD1306",                              // Driver Name
 		SSD1306_DRV_Init,                             // Init
@@ -1223,7 +1223,7 @@ static driver_t g_drivers[] = {
 #if ENABLE_DRIVER_CHT83XX
 	//drvdetail:{"name":"CHT83XX",
 	//drvdetail:"title":"TODO",
-	//drvdetail:"descr":"Reads temperature and humidity from CHT8305, CHT8310 and CHT8315 sensors over I2C.",
+	//drvdetail:"descr":"CHT8305, CHT8310 and CHT8315 are temperature and humidity sensors with an I2C interface.",
 	//drvdetail:"requires":""}
 	{ "CHT83XX",                             // Driver Name
 	CHT83XX_Init,                            // Init
@@ -1239,7 +1239,7 @@ static driver_t g_drivers[] = {
 #if ENABLE_DRIVER_MCP9808
 	//drvdetail:{"name":"MCP9808",
 	//drvdetail:"title":"TODO",
-	//drvdetail:"descr":"Reads an MCP9808 temperature sensor over I2C. The sensor has an external wake-up pin. See the [docs](https://www.elektroda.pl/rtvforum/topic3988466.html).",
+	//drvdetail:"descr":"MCP9808 is a temperature sensor with an I2C interface and an external wake-up pin. See [docs](https://www.elektroda.pl/rtvforum/topic3988466.html).",
 	//drvdetail:"requires":""}
 	{ "MCP9808",                             // Driver Name
 	MCP9808_Init,                            // Init
@@ -1428,7 +1428,7 @@ static driver_t g_drivers[] = {
 	},
 	//drvdetail:{"name":"TM1638",
 	//drvdetail:"title":"TODO",
-	//drvdetail:"descr":"Drives a 7-segment LED display with a DIO/CLK/STB interface. TM1638 is very similar to GN6932 and TM1637. See [this topic](https://www.elektroda.com/rtvforum/viewtopic.php?p=20553628#20553628) for details.",
+	//drvdetail:"descr":"Driver for 7-segment LED display with DIO/CLK/STB interface. TM1638 is very similar to GN6932 and TM1637. See [this topic](https://www.elektroda.com/rtvforum/viewtopic.php?p=20553628#20553628) for details.",
 	//drvdetail:"requires":""}
 	{ "TM1638",                              // Driver Name
 	TM1638_Init,                             // Init
@@ -1442,7 +1442,7 @@ static driver_t g_drivers[] = {
 	},
 	//drvdetail:{"name":"HD2015",
 	//drvdetail:"title":"TODO",
-	//drvdetail:"descr":"Drives a 7-segment LED display with an I2C-like interface. Seems to be compatible with TM1650. HD2015 is very similar to GN6932 and TM1637. See [this topic](https://www.elektroda.com/rtvforum/topic4052946.html) for details.",
+	//drvdetail:"descr":"Driver for 7-segment LED display with I2C-like interface. Seems to be compatible with TM1650. HD2015 is very similar to GN6932 and TM1637. See [this topic](https://www.elektroda.com/rtvforum/topic4052946.html) for details.",
 	//drvdetail:"requires":""}
 	{ "HD2015",                              // Driver Name
 	HD2015_Init,                             // Init
@@ -1570,7 +1570,7 @@ static driver_t g_drivers[] = {
 #if ENABLE_DRIVER_UART_TCP
 	//drvdetail:{"name":"UartTCP",
 	//drvdetail:"title":"TODO",
-	//drvdetail:"descr":"Bridges UART and TCP, for example to connect a Zigbee coordinator over Wi-Fi.",
+	//drvdetail:"descr":"UART to TCP bridge, mainly for Wi-Fi Zigbee coordinators.",
 	//drvdetail:"requires":""}
 	{ "UartTCP",                             // Driver Name
 	UART_TCP_Init,                           // Init

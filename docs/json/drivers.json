@@ -2,7 +2,7 @@
   {
     "name": "TuyaMCU",
     "title": "TODO",
-    "descr": "Connects OpenBeken to an external microcontroller using the TuyaMCU protocol over UART, usually on RX1/TX1 on Beken chips. See [TuyaMCU dimmer example](https://www.elektroda.com/rtvforum/topic3929151.html), [TH06 LCD humidity/temperature sensor example](https://www.elektroda.com/rtvforum/topic3942730.html), [fan controller example](https://www.elektroda.com/rtvforum/topic3908093.html), [simple switch example](https://www.elektroda.com/rtvforum/topic3906443.html).",
+    "descr": "TuyaMCU is a protocol used for communication between a Wi-Fi module and an external MCU. This protocol usually uses the RX1/TX1 port on BK chips. See [TuyaMCU dimmer example](https://www.elektroda.com/rtvforum/topic3929151.html), see [TH06 LCD humidity/temperature sensor example](https://www.elektroda.com/rtvforum/topic3942730.html), see [fan controller example](https://www.elektroda.com/rtvforum/topic3908093.html), see [simple switch example](https://www.elektroda.com/rtvforum/topic3906443.html)",
     "requires": "",
     "define": "Enabled by defining \"<b>ENABLE_DRIVER_TUYAMCU</b>\" for your platform in [obk_config.h](https://github.com/openshwprojects/OpenBK7231T_App/blob/main/src/obk_config.h) "
   },
@@ -156,14 +156,14 @@
   {
     "name": "DS3231",
     "title": "TODO",
-    "descr": "Reads a DS3231 real-time clock over I2C. Use `startDriver DS3231 <SCL> <SDA> [sync]`. Both pins are required. Set sync to 1 to read the RTC into the device clock at startup or 2 to do so at startup and every minute. The default (0) disables automatic synchronisation from the RTC.",
+    "descr": "Driver for DS3231 RTC.\nStart with \"startdriver DS3231 &lt;CLK-Pin&gt; &lt;DATA-Pin&gt; [&lt;optional sync&gt;]\". Both pins are required.\nSync values: 0 - do nothing / 1: set device clock to RTC on driver start / 2: regularly (every minute) set device clock to RTC (so RTC is time source)",
     "requires": "",
     "define": "Enabled by defining \"<b>ENABLE_DRIVER_DS3231</b>\" for your platform in [obk_config.h](https://github.com/openshwprojects/OpenBK7231T_App/blob/main/src/obk_config.h) "
   },
   {
     "name": "DCF77",
     "title": "TODO",
-    "descr": "Decodes the DCF77 radio time signal transmitted near Frankfurt am Main, Germany.",
+    "descr": "Decoding the DCF77 signal (German radio time source transmitting near Frankfurt am Main, Germany)",
     "requires": "",
     "define": "Enabled by defining \"<b>ENABLE_DRIVER_DCF77</b>\" for your platform in [obk_config.h](https://github.com/openshwprojects/OpenBK7231T_App/blob/main/src/obk_config.h) "
   },
@@ -324,7 +324,7 @@
   {
     "name": "SM16703P",
     "title": "TODO",
-    "descr": "Controls individually addressable SM16703P LEDs over hardware SPI. On the CB2S, connect the data line to P16 (MOSI). See [how to access P16 on the CB2S](https://www.elektroda.com/rtvforum/topic4005865.html).",
+    "descr": "SM16703P is an individually addressable LED controller like the WS2812B. Currently, SM16703P LEDs are supported through hardware SPI. The LED data line should be connected to P16 (MOSI). [Here you can read](https://www.elektroda.com/rtvforum/topic4005865.html) how to break it out on CB2S.",
     "requires": "",
     "define": "Enabled by defining \"<b>ENABLE_DRIVER_SM16703P</b>\" for your platform in [obk_config.h](https://github.com/openshwprojects/OpenBK7231T_App/blob/main/src/obk_config.h) "
   },
@@ -485,7 +485,7 @@
   {
     "name": "SSD1306",
     "title": "TODO",
-    "descr": "Drives a 128x32 SSD1306 OLED display over I2C.",
+    "descr": "SSD1306 OLED 128x32 I2C display driver.",
     "requires": "",
     "define": "Enabled by defining \"<b>ENABLE_DRIVER_SSD1306</b>\" for your platform in [obk_config.h](https://github.com/openshwprojects/OpenBK7231T_App/blob/main/src/obk_config.h) "
   },
@@ -513,14 +513,14 @@
   {
     "name": "CHT83XX",
     "title": "TODO",
-    "descr": "Reads temperature and humidity from CHT8305, CHT8310 and CHT8315 sensors over I2C.",
+    "descr": "CHT8305, CHT8310 and CHT8315 are temperature and humidity sensors with an I2C interface.",
     "requires": "",
     "define": "Enabled by defining \"<b>ENABLE_DRIVER_CHT83XX</b>\" for your platform in [obk_config.h](https://github.com/openshwprojects/OpenBK7231T_App/blob/main/src/obk_config.h) "
   },
   {
     "name": "MCP9808",
     "title": "TODO",
-    "descr": "Reads an MCP9808 temperature sensor over I2C. The sensor has an external wake-up pin. See the [docs](https://www.elektroda.pl/rtvforum/topic3988466.html).",
+    "descr": "MCP9808 is a temperature sensor with an I2C interface and an external wake-up pin. See [docs](https://www.elektroda.pl/rtvforum/topic3988466.html).",
     "requires": "",
     "define": "Enabled by defining \"<b>ENABLE_DRIVER_MCP9808</b>\" for your platform in [obk_config.h](https://github.com/openshwprojects/OpenBK7231T_App/blob/main/src/obk_config.h) "
   },
@@ -604,14 +604,14 @@
   {
     "name": "TM1638",
     "title": "TODO",
-    "descr": "Drives a 7-segment LED display with a DIO/CLK/STB interface. TM1638 is very similar to GN6932 and TM1637. See [this topic](https://www.elektroda.com/rtvforum/viewtopic.php?p=20553628#20553628) for details.",
+    "descr": "Driver for 7-segment LED display with DIO/CLK/STB interface. TM1638 is very similar to GN6932 and TM1637. See [this topic](https://www.elektroda.com/rtvforum/viewtopic.php?p=20553628#20553628) for details.",
     "requires": "",
     "define": "Enabled by defining \"<b>ENABLE_DRIVER_TMGN</b>\" for your platform in [obk_config.h](https://github.com/openshwprojects/OpenBK7231T_App/blob/main/src/obk_config.h) "
   },
   {
     "name": "HD2015",
     "title": "TODO",
-    "descr": "Drives a 7-segment LED display with an I2C-like interface. Seems to be compatible with TM1650. HD2015 is very similar to GN6932 and TM1637. See [this topic](https://www.elektroda.com/rtvforum/topic4052946.html) for details.",
+    "descr": "Driver for 7-segment LED display with I2C-like interface. Seems to be compatible with TM1650. HD2015 is very similar to GN6932 and TM1637. See [this topic](https://www.elektroda.com/rtvforum/topic4052946.html) for details.",
     "requires": "",
     "define": "Enabled by defining \"<b>ENABLE_DRIVER_TMGN</b>\" for your platform in [obk_config.h](https://github.com/openshwprojects/OpenBK7231T_App/blob/main/src/obk_config.h) "
   },
@@ -667,7 +667,7 @@
   {
     "name": "UartTCP",
     "title": "TODO",
-    "descr": "Bridges UART and TCP, for example to connect a Zigbee coordinator over Wi-Fi.",
+    "descr": "UART to TCP bridge, mainly for Wi-Fi Zigbee coordinators.",
     "requires": "",
     "define": "Enabled by defining \"<b>ENABLE_DRIVER_UART_TCP</b>\" for your platform in [obk_config.h](https://github.com/openshwprojects/OpenBK7231T_App/blob/main/src/obk_config.h) "
   },
