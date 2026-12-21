@@ -1,13 +1,15 @@
 #ifndef __OTA_H__
 #define __OTA_H__
 
-// NOTE: this offset was taken from BkDriverFlash.c
-// search for BK_PARTITION_OTA
-
-#if PLATFORM_BK7231T
-#define START_ADR_OF_BK_PARTITION_OTA 0x132000
-#elif PLATFORM_BK7231N
-#define START_ADR_OF_BK_PARTITION_OTA 0x12A000
+#if PLATFORM_BEKEN
+// Select the bootloader-compatible OTA slot. BK7231N uses its established
+// address, while BK7238 follows the SDK's 2 MB or 4 MB partition table.
+unsigned int HAL_Beken_OTAPartitionStart(void);
+// The flash size the partition table implies (end of the highest partition,
+// rounded up to a power of two). The flash-ID table is not used for this: it
+// does not know every part and answers 2 MB for the ones it does not.
+unsigned int HAL_Beken_FlashLength(void);
+#define START_ADR_OF_BK_PARTITION_OTA (HAL_Beken_OTAPartitionStart())
 #else
 // TODO
 #define START_ADR_OF_BK_PARTITION_OTA 0x132000
@@ -15,7 +17,8 @@
 
 /// @brief Handle OTA request. Only used for Beken SDK.
 /// @param urlin 
-void otarequest(const char *urlin);
+// 0 once the download has started; -1 where it did not (one already under way, or no memory).
+int otarequest(const char *urlin);
 
 
 /***** SDK independent code from this point. ******/

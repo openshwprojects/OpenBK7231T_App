@@ -17,6 +17,7 @@ extern void wifi_task_create(void);
 #include "fhost_api.h"
 #include "wifi_mgmr.h"
 #define MGMR_IP_SET(a,b,c,d,e) wifi_mgmr_sta_ip_set(a,b,c,d)
+#define wifi_mgmr_sta_netif_get() fhost_to_net_if(MGMR_VIF_STA)
 #else
 #define MGMR_IP_SET(a,b,c,d,e) wifi_mgmr_sta_ip_set(a,b,c,d,e)
 static wifi_conf_t conf = {
@@ -44,7 +45,7 @@ static void (*g_wifiStatusCallback)(int code);
 extern bool g_powersave;
 __attribute__((aligned(32))) static obkFastConnectData_t fcdata = { 0 };
 extern uint16_t phy_channel_to_freq(uint8_t band, int channel);
-
+extern const char* CFG_GetOpenBekenHostName();
 #if PLATFORM_BL_NEW
 static bool g_wifi_init = false;
 static bool wifi_init_done = 0;
@@ -280,26 +281,10 @@ static void wifi_event_handler(input_event_t* event, void* private_data)
 #else
 			xTaskCreate(wifi_cb_task, "wifi_ct", 256, (void*)WIFI_STA_DISCONNECTED, 10, NULL);
 #endif
+			break;
 		}
-		break;
-
-		case CODE_WIFI_CMD_RECONNECT:
-		case CODE_WIFI_ON_PRE_GOT_IP:
-		case CODE_WIFI_ON_PROV_SSID:
-		case CODE_WIFI_ON_PROV_BSSID:
-		case CODE_WIFI_ON_PROV_PASSWD:
-		case CODE_WIFI_ON_PROV_CONNECT:
-		case CODE_WIFI_ON_PROV_DISCONNECT:
-			break;
-		case CODE_WIFI_ON_AP_STARTED:
-		case CODE_WIFI_ON_AP_STOPPED:
-		case CODE_WIFI_ON_AP_STA_ADD:
-		case CODE_WIFI_ON_AP_STA_DEL:
-			break;
 		default:
-		{
-			printf("[APP] [EVT] Unknown code %u\r\n", (unsigned int)code);
-		}
+			break;
 	}
 }
 
@@ -312,15 +297,10 @@ void HAL_WiFi_SetupStatusCallback(void (*cb)(int code))
 #endif
 }
 
-#if PLATFORM_BL602 && !PLATFORM_BL_NEW
-// Report the configured device name to the router as the DHCP hostname,
-// like the other platforms do. Without this, the SDK's default
-// "OpenBL602_xxxxxxxx" name is used. Must be called after
-// wifi_mgmr_sta_enable(), which creates the station netif and sets its
-// hostname to that default, and before connecting, which starts DHCP.
+// Report the configured device name to the router as the DHCP hostname.
 // CFG_GetOpenBekenHostName() honors flag 29 (short name as hostname).
-extern const char* CFG_GetOpenBekenHostName();
-static void BL602_ApplyHostname()
+// An empty name is skipped, leaving the SDK's default hostname in place.
+static void BL602_SetStaHostname(void)
 {
 	const char* name = CFG_GetOpenBekenHostName();
 	if(name && *name)
@@ -328,9 +308,6 @@ static void BL602_ApplyHostname()
 		netif_set_hostname(wifi_mgmr_sta_netif_get(), name);
 	}
 }
-#else
-#define BL602_ApplyHostname()
-#endif
 
 void HAL_ConnectToWiFi(const char* ssid, const char* psk, obkStaticIP_t* ip)
 {
@@ -350,12 +327,20 @@ void HAL_ConnectToWiFi(const char* ssid, const char* psk, obkStaticIP_t* ip)
 	{
 		MGMR_IP_SET(*(int*)ip->localIPAddr, *(int*)ip->netMask, *(int*)ip->gatewayIPAddr, *(int*)ip->dnsServerIpAddr, 0);
 	}
+#if PLATFORM_BL_NEW
+	BL602_SetStaHostname();
+#endif
 
 #if PLATFORM_BL602
 	if(g_powersave) wifi_mgmr_sta_ps_exit();
 
 	wifi_interface_t wifi_interface = wifi_mgmr_sta_enable();
-	BL602_ApplyHostname();
+#if !PLATFORM_BL_NEW
+	// OpenBL602: the first wifi_mgmr_sta_enable() creates the station netif, and its
+	// init (bl606a0_wifi_netif_init) overwrites netif->hostname with the SDK default,
+	// so the hostname must be set after it and before connecting (which starts DHCP).
+	BL602_SetStaHostname();
+#endif
 	wifi_mgmr_sta_connect_mid(wifi_interface,
 		(char*)ssid,
 		(char*)psk,
@@ -449,7 +434,7 @@ void HAL_FastConnectToWiFi(const char* oob_ssid, const char* connect_key, obkSta
 		if(g_powersave) wifi_mgmr_sta_ps_exit();
 		wifi_interface_t wifi_interface;
 		wifi_interface = wifi_mgmr_sta_enable();
-		BL602_ApplyHostname();
+		BL602_SetStaHostname();
 		wifi_mgmr_sta_connect_ext(wifi_interface, (char*)oob_ssid, (char*)connect_key, &ext_param);
 		g_bAccessPointMode = 0;
 		return;
