@@ -1,3 +1,9 @@
+"""Host-side regression tests for the enabled features generator.
+
+These validate compiler probes and CI artifact handling independently
+of the firmware simulator tests in src/selftest.
+"""
+
 import os
 import re
 import shutil
@@ -33,7 +39,7 @@ class CatalogueTests(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which(os.environ.get("CC", "gcc")), "requires a C compiler")
     def test_compiler_selects_the_actual_registrations(self):
-        # Use the real initializer and guards, stubbing only the callback values.
+        # Use the real initializer and guards, stubbing the fields after each driver name.
         source = SOURCE.read_text(encoding="utf-8")
         table = source[source.index("static driver_t g_drivers"):source.index("static const int g_numDrivers")]
         fields = re.findall(r"^\s*(\w+)\s*,", table, re.M)
