@@ -11,7 +11,9 @@
 #
 # Usage (from the repository root, in platforms/<platform>/pre_build.sh):
 #   sh platforms/lwip_mqtt_empty_payload_fix.sh <path to the compiled mqtt.c>
-# Idempotent. Only prints a warning if the file or the expected code is not found.
+# Idempotent. Works with LF and CRLF files.
+# Exit 0 if applied or already applied; only warns (exit 0) if the file or the expected
+# check is not found (e.g. an SDK that already has the fix); exit 1 if writing failed.
 
 FILE="$1"
 OLD='      if ((after_topic + (qos? 2 : 1)) > length) {'
@@ -31,19 +33,41 @@ if [ "$(grep -cF "$OLD" "$FILE")" != "1" ]; then
 fi
 
 TMP="$FILE.obk_tmp"
-awk -v old="$OLD" '
-$0 == "      /* Check length, add one byte even for QoS 0 so that zero termination will fit */" { held = $0; next }
-held != "" && $0 != old { print held; held = "" }
-$0 == old {
+# Lines are compared without a trailing CR, and written back with the file's own line ending.
+if ! awk -v old="$OLD" '
+function out(s) { print s eol }
+{
+	eol = ""
+	line = $0
+	if (sub(/\r$/, "", line)) eol = "\r"
+}
+line == "      /* Check length, add one byte even for QoS 0 so that zero termination will fit */" { held = $0; next }
+held != "" && line != old { print held; held = "" }
+line == old {
 	held = ""
-	print "      /* Backport of lwIP commit eea95459 (lwIP >= 2.1.0): the message must hold"
-	print "         the topic (and packet id for QoS > 0); the extra byte for the zero"
-	print "         terminator only has to fit in rx_buffer. Without this, a QoS 0 PUBLISH"
-	print "         with an empty payload (after_topic == length) drops the connection. */"
-	print "      if (((after_topic + (qos ? 2U : 0U)) > length) ||"
-	print "          ((after_topic + (qos ? 2U : 1U)) > (u16_t)(sizeof(client->rx_buffer) - fixed_hdr_idx))) {"
+	out("      /* Backport of lwIP commit eea95459 (lwIP >= 2.1.0): the message must hold")
+	out("         the topic (and packet id for QoS > 0); the extra byte for the zero")
+	out("         terminator only has to fit in rx_buffer. Without this, a QoS 0 PUBLISH")
+	out("         with an empty payload (after_topic == length) drops the connection. */")
+	out("      if (((after_topic + (qos ? 2U : 0U)) > length) ||")
+	out("          ((after_topic + (qos ? 2U : 1U)) > (u16_t)(sizeof(client->rx_buffer) - fixed_hdr_idx))) {")
 	next
 }
 { print }
-' "$FILE" > "$TMP" && mv "$TMP" "$FILE"
+END { if (held != "") print held }
+' "$FILE" > "$TMP"; then
+	rm -f "$TMP"
+	echo "PREBUILD: ERROR lwIP MQTT empty payload fix: could not write $TMP"
+	exit 1
+fi
+if ! grep -qF "$MARK" "$TMP" || grep -qF "$OLD" "$TMP"; then
+	rm -f "$TMP"
+	echo "PREBUILD: ERROR lwIP MQTT empty payload fix: replacement not written for $FILE"
+	exit 1
+fi
+if ! mv "$TMP" "$FILE"; then
+	rm -f "$TMP"
+	echo "PREBUILD: ERROR lwIP MQTT empty payload fix: could not replace $FILE"
+	exit 1
+fi
 echo "PREBUILD: applied lwIP MQTT empty payload fix: $FILE"
