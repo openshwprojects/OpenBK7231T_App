@@ -30,7 +30,7 @@
   {
     "name": "TCA9554",
     "title": "TODO",
-    "descr": "Maps eight consecutive OpenBeken channels to the eight outputs of a TCA9554 I2C expander. `startDriver TCA9554 41 42 8 64` uses SCL 41, SDA 42, channels 8 to 15 and the shifted I2C address 64 (7-bit address 0x20).",
+    "descr": "Maps eight consecutive OpenBeken channels to the eight outputs of a TCA9554 I2C expander. On a board wired with SCL on GPIO 41 and SDA on GPIO 42, `startDriver TCA9554 41 42 8 64` uses channels 8 to 15 and the shifted address 64 (7-bit address 0x20). Substitute the pins used by your board.",
     "requires": "",
     "define": "Enabled by defining \"<b>ENABLE_DRIVER_TCA9554</b>\" for your platform in [obk_config.h](https://github.com/openshwprojects/OpenBK7231T_App/blob/main/src/obk_config.h) "
   },
@@ -156,7 +156,7 @@
   {
     "name": "DS3231",
     "title": "TODO",
-    "descr": "Reads a DS3231 real-time clock over I2C. Use `startDriver DS3231 [SCL] [SDA] [sync]`. To set the device clock from the RTC, choose 1 at startup or 2 at startup and every minute. The default (0) disables automatic synchronisation from the RTC.",
+    "descr": "Reads a DS3231 real-time clock over I2C. Use `startDriver DS3231 <SCL> <SDA> [sync]`. Both pins are required. Set sync to 1 to read the RTC into the device clock at startup or 2 to do so at startup and every minute. The default (0) disables automatic synchronisation from the RTC.",
     "requires": "",
     "define": "Enabled by defining \"<b>ENABLE_DRIVER_DS3231</b>\" for your platform in [obk_config.h](https://github.com/openshwprojects/OpenBK7231T_App/blob/main/src/obk_config.h) "
   },
@@ -275,7 +275,7 @@
   {
     "name": "BL0937",
     "title": "TODO",
-    "descr": "BL0937 is a power-metering chip which uses custom protocol to report data. It requires setting 3 pins in pin config: CF, CF1 and SEL",
+    "descr": "Measures power using the BL0937 chip. Assign the `BL0937CF`, `BL0937CF1` and `BL0937SEL` pin roles. Use `BL0937SEL_n` instead of `BL0937SEL` for an inverted select signal.",
     "requires": "",
     "define": "Enabled by defining \"<b>ENABLE_DRIVER_BL0937</b>\" for your platform in [obk_config.h](https://github.com/openshwprojects/OpenBK7231T_App/blob/main/src/obk_config.h) "
   },
@@ -352,7 +352,7 @@
   {
     "name": "IR2",
     "title": "TODO",
-    "descr": "Transmits raw infrared pulse sequences such as captures from a Flipper Zero. Configure the output with `SetupIR2` and transmit with `SendIR2`.",
+    "descr": "Use `SetupIR2` to configure the infrared output. Pass `SendIR2` a space-separated list of pulse and gap durations in microseconds. For a Flipper Zero raw capture, copy only the timing values from the data line.",
     "requires": "",
     "define": "Enabled by defining \"<b>ENABLE_DRIVER_IR2</b>\" for your platform in [obk_config.h](https://github.com/openshwprojects/OpenBK7231T_App/blob/main/src/obk_config.h) "
   },
@@ -436,7 +436,7 @@
   {
     "name": "DoorSensor",
     "title": "TODO",
-    "descr": "Saves battery power on door sensors without a TuyaMCU. Configure a `DoorSensor` pin to wake the device when its state changes. The device returns to deep sleep after inactivity. If it only wakes in one position, check `DSEdge` (0 for rising, 1 for falling, 2 for automatic selection by default). See the [example](https://www.elektroda.com/rtvforum/topic3960149.html).",
+    "descr": "Saves battery power on door sensors without a TuyaMCU. Assign the `DoorSnsrWSleep`, `DoorSnsrWSleep_nPup` or `DoorSnsrWSleep_pd` pin role to wake the device when its state changes. The device returns to deep sleep after inactivity. If it only wakes in one position, check `DSEdge` (0 for rising, 1 for falling, 2 for automatic selection by default). See the [example](https://www.elektroda.com/rtvforum/topic3960149.html).",
     "requires": "",
     "define": "Enabled by defining \"<b>PLATFORM_BEKEN</b>\" or \"<b>WINDOWS</b>\" for your platform in [obk_config.h](https://github.com/openshwprojects/OpenBK7231T_App/blob/main/src/obk_config.h) "
   },

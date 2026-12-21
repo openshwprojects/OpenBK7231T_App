@@ -119,7 +119,7 @@ static driver_t g_drivers[] = {
 #if ENABLE_DRIVER_TCA9554
 	//drvdetail:{"name":"TCA9554",
 	//drvdetail:"title":"TODO",
-	//drvdetail:"descr":"Maps eight consecutive OpenBeken channels to the eight outputs of a TCA9554 I2C expander. `startDriver TCA9554 41 42 8 64` uses SCL 41, SDA 42, channels 8 to 15 and the shifted I2C address 64 (7-bit address 0x20).",
+	//drvdetail:"descr":"Maps eight consecutive OpenBeken channels to the eight outputs of a TCA9554 I2C expander. On a board wired with SCL on GPIO 41 and SDA on GPIO 42, `startDriver TCA9554 41 42 8 64` uses channels 8 to 15 and the shifted address 64 (7-bit address 0x20). Substitute the pins used by your board.",
 	//drvdetail:"requires":""}
 	{ "TCA9554",                             // Driver Name
 	TCA9554_Init,                            // Init
@@ -411,7 +411,7 @@ static driver_t g_drivers[] = {
 #if ENABLE_DRIVER_DS3231
 	//drvdetail:{"name":"DS3231",
 	//drvdetail:"title":"TODO",
-	//drvdetail:"descr":"Reads a DS3231 real-time clock over I2C. Use `startDriver DS3231 [SCL] [SDA] [sync]`. To set the device clock from the RTC, choose 1 at startup or 2 at startup and every minute. The default (0) disables automatic synchronisation from the RTC.",
+	//drvdetail:"descr":"Reads a DS3231 real-time clock over I2C. Use `startDriver DS3231 <SCL> <SDA> [sync]`. Both pins are required. Set sync to 1 to read the RTC into the device clock at startup or 2 to do so at startup and every minute. The default (0) disables automatic synchronisation from the RTC.",
 	//drvdetail:"requires":""}
 	{ "DS3231",                              // Driver Name
    	DS3231_Init,                             // Init
@@ -687,7 +687,7 @@ static driver_t g_drivers[] = {
 #if ENABLE_DRIVER_BL0937
 	//drvdetail:{"name":"BL0937",
 	//drvdetail:"title":"TODO",
-	//drvdetail:"descr":"BL0937 is a power-metering chip which uses custom protocol to report data. It requires setting 3 pins in pin config: CF, CF1 and SEL",
+	//drvdetail:"descr":"Measures power using the BL0937 chip. Assign the `BL0937CF`, `BL0937CF1` and `BL0937SEL` pin roles. Use `BL0937SEL_n` instead of `BL0937SEL` for an inverted select signal.",
 	//drvdetail:"requires":""}
 	{ "BL0937",                              // Driver Name
 	BL0937_Init,                             // Init
@@ -863,7 +863,7 @@ static driver_t g_drivers[] = {
 #if ENABLE_DRIVER_IR2
 	//drvdetail:{"name":"IR2",
 	//drvdetail:"title":"TODO",
-	//drvdetail:"descr":"Transmits raw infrared pulse sequences such as captures from a Flipper Zero. Configure the output with `SetupIR2` and transmit with `SendIR2`.",
+	//drvdetail:"descr":"Use `SetupIR2` to configure the infrared output. Pass `SendIR2` a space-separated list of pulse and gap durations in microseconds. For a Flipper Zero raw capture, copy only the timing values from the data line.",
 	//drvdetail:"requires":""}
 	{ "IR2",                                 // Driver Name
 	DRV_IR2_Init,                            // Init
@@ -1053,7 +1053,7 @@ static driver_t g_drivers[] = {
 	},
 	//drvdetail:{"name":"DoorSensor",
 	//drvdetail:"title":"TODO",
-	//drvdetail:"descr":"Saves battery power on door sensors without a TuyaMCU. Configure a `DoorSensor` pin to wake the device when its state changes. The device returns to deep sleep after inactivity. If it only wakes in one position, check `DSEdge` (0 for rising, 1 for falling, 2 for automatic selection by default). See the [example](https://www.elektroda.com/rtvforum/topic3960149.html).",
+	//drvdetail:"descr":"Saves battery power on door sensors without a TuyaMCU. Assign the `DoorSnsrWSleep`, `DoorSnsrWSleep_nPup` or `DoorSnsrWSleep_pd` pin role to wake the device when its state changes. The device returns to deep sleep after inactivity. If it only wakes in one position, check `DSEdge` (0 for rising, 1 for falling, 2 for automatic selection by default). See the [example](https://www.elektroda.com/rtvforum/topic3960149.html).",
 	//drvdetail:"requires":""}
 	{ "DoorSensor",                          // Driver Name
 	DoorDeepSleep_Init,                      // Init
