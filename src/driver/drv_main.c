@@ -103,7 +103,7 @@ static driver_t g_drivers[] = {
 #ifdef ENABLE_DRIVER_GIRIERMCU
 	//drvdetail:{"name":"GirierMCU",
 	//drvdetail:"title":"GirierMCU",
-	//drvdetail:"descr":"TODO",
+	//drvdetail:"descr":"Controls a two-channel Girier dimmer over UART (9600 baud by default). Use `linkGirierMCUOutputToChannel` to map the dimmer outputs to OpenBeken channels.",
 	//drvdetail:"requires":""}
 	{ "GirierMCU",                           // Driver Name
 	GirierMCU_Init,                          // Init
@@ -119,7 +119,7 @@ static driver_t g_drivers[] = {
 #if ENABLE_DRIVER_TCA9554
 	//drvdetail:{"name":"TCA9554",
 	//drvdetail:"title":"TODO",
-	//drvdetail:"descr":"TCA9554.",
+	//drvdetail:"descr":"Maps eight consecutive OpenBeken channels to the eight outputs of a TCA9554 I2C expander. `startDriver TCA9554 41 42 8 64` uses SCL 41, SDA 42, channels 8 to 15 and the shifted I2C address 64 (7-bit address 0x20).",
 	//drvdetail:"requires":""}
 	{ "TCA9554",                             // Driver Name
 	TCA9554_Init,                            // Init
@@ -135,7 +135,7 @@ static driver_t g_drivers[] = {
 #if ENABLE_DRIVER_DMX
 	//drvdetail:{"name":"DMX",
 	//drvdetail:"title":"TODO",
-	//drvdetail:"descr":"DMX.",
+	//drvdetail:"descr":"Sends DMX512 lighting data from the LED strip commands through a UART TX pin at 250000 baud. Use an RS-485 transceiver to connect to the DMX bus.",
 	//drvdetail:"requires":""}
 	{ "DMX",                                 // Driver Name
 	DMX_Init,                                // Init
@@ -203,7 +203,7 @@ static driver_t g_drivers[] = {
 #if ENABLE_DRIVER_TESTSPIFLASH
 	//drvdetail:{"name":"TESTSPIFLASH",
 	//drvdetail:"title":"TODO",
-	//drvdetail:"descr":"TESTSPIFLASH",
+	//drvdetail:"descr":"Provides diagnostic commands to identify, read, write and erase an SPI flash chip. Write and erase commands can destroy existing data.",
 	//drvdetail:"requires":""}
 	{ "TESTSPIFLASH",                        // Driver Name
 	DRV_InitFlashMemoryTestFunctions,        // Init
@@ -219,7 +219,7 @@ static driver_t g_drivers[] = {
 #if ENABLE_DRIVER_PIR
 	//drvdetail:{"name":"PIR",
 	//drvdetail:"title":"TODO",
-	//drvdetail:"descr":"PIR",
+	//drvdetail:"descr":"Controls lighting using a motion input and an ambient light reading from the ADC. In automatic mode, motion in the dark starts or resets the light timer. The web interface provides settings for the light threshold, sensitivity and on-time.",
 	//drvdetail:"requires":""}
 	{ "PIR",                                 // Driver Name
 	PIR_Init,                                // Init
@@ -267,7 +267,7 @@ static driver_t g_drivers[] = {
 #if ENABLE_DRIVER_HGS02
 	//drvdetail:{"name":"HGS02",
 	//drvdetail:"title":"TODO",
-	//drvdetail:"descr":"[HGS02](https://www.elektroda.com/rtvforum/viewtopic.php?p=21177061#21177061)",
+	//drvdetail:"descr":"Reads [HGS02](https://www.elektroda.com/rtvforum/viewtopic.php?p=21177061#21177061) sensor packets over UART and logs temperature, humidity, CO2, total volatile organic compounds (TVOC) and formaldehyde (HCHO). The default baud rate is 115200.",
 	//drvdetail:"requires":""}
 	{ "HGS02",                               // Driver Name
 	HGS02_Init,                              // Init
@@ -283,7 +283,7 @@ static driver_t g_drivers[] = {
 #if ENABLE_DRIVER_PINMUTEX
 	//drvdetail:{"name":"PinMutex",
 	//drvdetail:"title":"TODO",
-	//drvdetail:"descr":"PinMutex.",
+	//drvdetail:"descr":"Controls two mutually exclusive output pins from one channel. Use `setMutex` to configure the pins and the delay with both outputs off when switching direction.",
 	//drvdetail:"requires":""}
 	{ "PinMutex",                            // Driver Name
 	DRV_PinMutex_Init,                       // Init
@@ -299,7 +299,7 @@ static driver_t g_drivers[] = {
 #if ENABLE_DRIVER_GOSUNDSW2
 	//drvdetail:{"name":"GosundSW2",
 	//drvdetail:"title":"TODO",
-	//drvdetail:"descr":"GosundSW2",
+	//drvdetail:"descr":"Experimental UART driver for the Gosund SW2 dimmer. Encodes brightness and on/off state in a single byte at 9600 baud. Received values are not applied to OpenBeken channels.",
 	//drvdetail:"requires":""}
 	{ "GosundSW2",                           // Driver Name
 	DRV_GosundSW2_Init,                      // Init
@@ -425,7 +425,7 @@ static driver_t g_drivers[] = {
 	},
 #endif
 #if ENABLE_DRIVER_DCF77
-	//drvdetail:{"name":"DSCF77",
+	//drvdetail:{"name":"DCF77",
 	//drvdetail:"title":"TODO",
 	//drvdetail:"descr":"Decoding DCF77 signal (german radio time source sending near Frankfurt Main, Germany)",
 	//drvdetail:"requires":""}
@@ -495,7 +495,7 @@ static driver_t g_drivers[] = {
 #if ENABLE_DRIVER_TESTUART
 	//drvdetail:{"name":"TESTUART",
 	//drvdetail:"title":"TODO",
-	//drvdetail:"descr":"g",
+	//drvdetail:"descr":"Placeholder for UART diagnostics. The current driver performs no tests.",
 	//drvdetail:"requires":""}
 	{ "TESTUART",                            // Driver Name
 	Test_UART_Init,                          // Init
@@ -527,7 +527,7 @@ static driver_t g_drivers[] = {
 #if ENABLE_SIMPLEEEPROM
 	//drvdetail:{"name":"SimpleEEPROM",
 	//drvdetail:"title":"TODO",
-	//drvdetail:"descr":"SimpleEEPROM",
+	//drvdetail:"descr":"Reads, writes and dumps an EEPROM over software I2C using `EEPROM_Read`, `EEPROM_WriteHex` and `EEPROM_Dump`. The driver assumes a 7-bit device address of 0x50, two-byte memory addresses and 16-byte write pages.",
 	//drvdetail:"requires":""}
 	{ "SimpleEEPROM",                        // Driver Name
 	EEPROM_Init,                             // Init
@@ -543,7 +543,7 @@ static driver_t g_drivers[] = {
 #if ENABLE_MULTIPINI2CSCANNER
 	//drvdetail:{"name":"MultiPinI2CScanner",
 	//drvdetail:"title":"TODO",
-	//drvdetail:"descr":"qq.",
+	//drvdetail:"descr":"Probes different GPIO pairs as I2C clock and data lines to find devices with unknown wiring. Logs the SDA pin, SCL pin and 7-bit address for each response.",
 	//drvdetail:"requires":""}
 	{ "MultiPinI2CScanner",                  // Driver Name
 	MultiPinI2CScanner_Init,                 // Init
@@ -639,7 +639,7 @@ static driver_t g_drivers[] = {
 #if ENABLE_DRIVER_HLW8112SPI
 	//drvdetail:{"name":"HLW8112SPI",
 	//drvdetail:"title":"TODO",
-	//drvdetail:"descr":"TODO",
+	//drvdetail:"descr":"Reads an HLW8112 energy meter over SPI. Reports voltage, frequency and power factor, plus current, active power and separate import and export energy totals for each of the two inputs. See the [device example](https://www.elektroda.com/rtvforum/topic4130528.html).",
 	//drvdetail:"requires":""}
 	{ "HLW8112SPI",                          // Driver Name
 	HLW8112SPI_Init,                         // Init
@@ -751,7 +751,7 @@ static driver_t g_drivers[] = {
 #if ENABLE_DRIVER_MAX31855
 	//drvdetail:{"name":"MAX31855",
 	//drvdetail:"title":"TODO",
-	//drvdetail:"descr":"T",
+	//drvdetail:"descr":"Reads a MAX31855 thermocouple converter over software SPI. Logs the thermocouple and cold-junction temperatures. The current driver does not update the target channel.",
 	//drvdetail:"requires":""}
 	{ "MAX31855",                            // Driver Name
 	MAX31855_Init,                           // Init
@@ -847,7 +847,7 @@ static driver_t g_drivers[] = {
 #if ENABLE_DRIVER_RC
 	//drvdetail:{"name":"RC",
 	//drvdetail:"title":"TODO",
-	//drvdetail:"descr":"",
+	//drvdetail:"descr":"Decodes compatible 433 MHz remote controls using an external receiver on `RCRecv` or `RCRecv_nPup`. Raises an `RC` event with the code and hold state and publishes `RfReceived` data on the MQTT `RESULT` topic.",
 	//drvdetail:"requires":""}
 	{ "RC",                                  // Driver Name
 	DRV_RC_Init,                             // Init
@@ -879,7 +879,7 @@ static driver_t g_drivers[] = {
 #if ENABLE_DRIVER_DDPSEND
 	//drvdetail:{"name":"DDPSend",
 	//drvdetail:"title":"TODO",
-	//drvdetail:"descr":"DDPqqqqqqq. See [DDP topic](https://www.elektroda.com/rtvforum/topic4040325.html)",
+	//drvdetail:"descr":"Sends RGB or RGBW pixel data to a DDP receiver on UDP port 4048. Use `DDP_Send` to send a frame immediately or after a delay in milliseconds. See the [DDP topic](https://www.elektroda.com/rtvforum/topic4040325.html).",
 	//drvdetail:"requires":""}
 	{ "DDPSend",                             // Driver Name
 	DRV_DDPSend_Init,                        // Init
@@ -895,7 +895,7 @@ static driver_t g_drivers[] = {
 #if ENABLE_DRIVER_SHUTTERS
 	//drvdetail:{"name":"Shutters",
 	//drvdetail:"title":"TODO",
-	//drvdetail:"descr":"ShutterShutters",
+	//drvdetail:"descr":"Controls motorised shutters using `ShutterA` and `ShutterB` outputs on the same channel. Use `ShutterCalibrate` to set opening and closing times and `ShutterMove` to stop or move to a target position. Position is estimated from travel time.",
 	//drvdetail:"requires":""}
 	{ "Shutters",                                 // Driver Name
 	DRV_Shutters_Init,                            // Init
@@ -1538,7 +1538,7 @@ static driver_t g_drivers[] = {
 #if ENABLE_DRIVER_BKPARTITIONS
 	//drvdetail:{"name":"BKPartitions",
 	//drvdetail:"title":"TODO",
-	//drvdetail:"descr":"o.",
+	//drvdetail:"descr":"Scans the first 2 MiB of Beken flash for FAL partition records and logs each detected partition name, flash device, offset, size and record layout.",
 	//drvdetail:"requires":""}
 	{ "BKPartitions",                        // Driver Name
 	BKPartitions_Init,                       // Init
@@ -1584,6 +1584,10 @@ static driver_t g_drivers[] = {
 	},
 #endif
 #if ENABLE_DRIVER_GAITEKAC
+	//drvdetail:{"name":"GaitekAC",
+	//drvdetail:"title":"Gaitek air conditioner",
+	//drvdetail:"descr":"Controls a Gaitek air conditioner over UART and reports its operating state.",
+	//drvdetail:"requires":""}
 	{ "GaitekAC",
 	GaitekAC_Init,
 	GaitekAC_RunEverySecond,
@@ -1689,11 +1693,11 @@ static driver_t g_drivers[] = {
 	NULL,                                    // onChannelChanged
 	NULL,                                    // onHassDiscovery
 	false,                                   // loaded
-	}
+	},
 #endif
 #if ENABLE_DRIVER_IR_PROXY
-	//drvdetail:{"name":"MQTT IR Proxy",
-	//drvdetail:"title":"TODO",
+	//drvdetail:{"name":"IR_Proxy",
+	//drvdetail:"title":"MQTT IR Proxy",
 	//drvdetail:"descr":"MQTT IR Proxy for Home Assistant",
 	//drvdetail:"requires":""}
 	{ "IR_Proxy",          // Driver Name

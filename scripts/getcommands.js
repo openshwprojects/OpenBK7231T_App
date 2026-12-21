@@ -1251,7 +1251,7 @@ for (let i = 0; i < drvs.length; i++) {
 
 	let descMore = "<br/>" + genReadMore(drv.name);
 	let descBasic = formatDesc(drv.descr);
-	let textshort = `| ${drv.name} |  ${descBasic}\n${drv.define}(for Details see [here](https://www.elektroda.com/rtvforum/topic4033833.html)).${descMore} |`;
+	let textshort = `| <a name="driver-${drv.name.toLowerCase()}"></a>${drv.name} |  ${descBasic}\n${drv.define}(for Details see [here](https://www.elektroda.com/rtvforum/topic4033833.html)).${descMore} |`;
 
 	// allow multi-row entries in table entries.
 	textshort = textshort.replace(/\n/g, '<br/>');

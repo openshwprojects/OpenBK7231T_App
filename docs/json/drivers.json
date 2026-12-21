@@ -23,21 +23,21 @@
   {
     "name": "GirierMCU",
     "title": "GirierMCU",
-    "descr": "TODO",
+    "descr": "Controls a two-channel Girier dimmer over UART (9600 baud by default). Use `linkGirierMCUOutputToChannel` to map the dimmer outputs to OpenBeken channels.",
     "requires": "",
     "define": "Enabled by defining \"<b>ENABLE_DRIVER_GIRIERMCU</b>\" for your platform in [obk_config.h](https://github.com/openshwprojects/OpenBK7231T_App/blob/main/src/obk_config.h) "
   },
   {
     "name": "TCA9554",
     "title": "TODO",
-    "descr": "TCA9554.",
+    "descr": "Maps eight consecutive OpenBeken channels to the eight outputs of a TCA9554 I2C expander. `startDriver TCA9554 41 42 8 64` uses SCL 41, SDA 42, channels 8 to 15 and the shifted I2C address 64 (7-bit address 0x20).",
     "requires": "",
     "define": "Enabled by defining \"<b>ENABLE_DRIVER_TCA9554</b>\" for your platform in [obk_config.h](https://github.com/openshwprojects/OpenBK7231T_App/blob/main/src/obk_config.h) "
   },
   {
     "name": "DMX",
     "title": "TODO",
-    "descr": "DMX.",
+    "descr": "Sends DMX512 lighting data from the LED strip commands through a UART TX pin at 250000 baud. Use an RS-485 transceiver to connect to the DMX bus.",
     "requires": "",
     "define": "Enabled by defining \"<b>ENABLE_DRIVER_DMX</b>\" for your platform in [obk_config.h](https://github.com/openshwprojects/OpenBK7231T_App/blob/main/src/obk_config.h) "
   },
@@ -56,16 +56,23 @@
     "define": "Enabled by defining \"<b>ENABLE_DRIVER_ESPHOME_API</b>\" for your platform in [obk_config.h](https://github.com/openshwprojects/OpenBK7231T_App/blob/main/src/obk_config.h) "
   },
   {
+    "name": "XiaomiCompact4",
+    "title": "Xiaomi Smart Air Purifier 4 Compact",
+    "descr": "Device-specific driver for Xiaomi Smart Air Purifier 4 Compact (zhimi.airp.cpa4) on ESP32-WROOM-32D hardware.",
+    "requires": "ESP32",
+    "define": "Enabled by defining \"<b>ENABLE_DRIVER_XIAOMI_COMPACT4</b>\" for your platform in [obk_config.h](https://github.com/openshwprojects/OpenBK7231T_App/blob/main/src/obk_config.h) "
+  },
+  {
     "name": "TESTSPIFLASH",
     "title": "TODO",
-    "descr": "TESTSPIFLASH",
+    "descr": "Provides diagnostic commands to identify, read, write and erase an SPI flash chip. Write and erase commands can destroy existing data.",
     "requires": "",
     "define": "Enabled by defining \"<b>ENABLE_DRIVER_TESTSPIFLASH</b>\" for your platform in [obk_config.h](https://github.com/openshwprojects/OpenBK7231T_App/blob/main/src/obk_config.h) "
   },
   {
     "name": "PIR",
     "title": "TODO",
-    "descr": "PIR",
+    "descr": "Controls lighting using a motion input and an ambient light reading from the ADC. In automatic mode, motion in the dark starts or resets the light timer. The web interface provides settings for the light threshold, sensitivity and on-time.",
     "requires": "",
     "define": "Enabled by defining \"<b>ENABLE_DRIVER_PIR</b>\" for your platform in [obk_config.h](https://github.com/openshwprojects/OpenBK7231T_App/blob/main/src/obk_config.h) "
   },
@@ -86,21 +93,21 @@
   {
     "name": "HGS02",
     "title": "TODO",
-    "descr": "[HGS02](https://www.elektroda.com/rtvforum/viewtopic.php?p=21177061#21177061)",
+    "descr": "Reads [HGS02](https://www.elektroda.com/rtvforum/viewtopic.php?p=21177061#21177061) sensor packets over UART and logs temperature, humidity, CO2, total volatile organic compounds (TVOC) and formaldehyde (HCHO). The default baud rate is 115200.",
     "requires": "",
     "define": "Enabled by defining \"<b>ENABLE_DRIVER_HGS02</b>\" for your platform in [obk_config.h](https://github.com/openshwprojects/OpenBK7231T_App/blob/main/src/obk_config.h) "
   },
   {
     "name": "PinMutex",
     "title": "TODO",
-    "descr": "PinMutex.",
+    "descr": "Controls two mutually exclusive output pins from one channel. Use `setMutex` to configure the pins and the delay with both outputs off when switching direction.",
     "requires": "",
     "define": "Enabled by defining \"<b>ENABLE_DRIVER_PINMUTEX</b>\" for your platform in [obk_config.h](https://github.com/openshwprojects/OpenBK7231T_App/blob/main/src/obk_config.h) "
   },
   {
     "name": "GosundSW2",
     "title": "TODO",
-    "descr": "GosundSW2",
+    "descr": "Experimental UART driver for the Gosund SW2 dimmer. Encodes brightness and on/off state in a single byte at 9600 baud. Received values are not applied to OpenBeken channels.",
     "requires": "",
     "define": "Enabled by defining \"<b>ENABLE_DRIVER_GOSUNDSW2</b>\" for your platform in [obk_config.h](https://github.com/openshwprojects/OpenBK7231T_App/blob/main/src/obk_config.h) "
   },
@@ -154,17 +161,11 @@
     "define": "Enabled by defining \"<b>ENABLE_DRIVER_DS3231</b>\" for your platform in [obk_config.h](https://github.com/openshwprojects/OpenBK7231T_App/blob/main/src/obk_config.h) "
   },
   {
-    "name": "DSCF77",
+    "name": "DCF77",
     "title": "TODO",
     "descr": "Decoding DCF77 signal (german radio time source sending near Frankfurt Main, Germany)",
     "requires": "",
     "define": "Enabled by defining \"<b>ENABLE_DRIVER_DCF77</b>\" for your platform in [obk_config.h](https://github.com/openshwprojects/OpenBK7231T_App/blob/main/src/obk_config.h) "
-  },
-  {
-    "name": "DCF77",
-    "title": "DCF77",
-    "descr": "TODO",
-    "requires": ""
   },
   {
     "name": "HTTPButtons",
@@ -190,7 +191,7 @@
   {
     "name": "TESTUART",
     "title": "TODO",
-    "descr": "g",
+    "descr": "Placeholder for UART diagnostics. The current driver performs no tests.",
     "requires": "",
     "define": "Enabled by defining \"<b>ENABLE_DRIVER_TESTUART</b>\" for your platform in [obk_config.h](https://github.com/openshwprojects/OpenBK7231T_App/blob/main/src/obk_config.h) "
   },
@@ -204,14 +205,14 @@
   {
     "name": "SimpleEEPROM",
     "title": "TODO",
-    "descr": "SimpleEEPROM",
+    "descr": "Reads, writes and dumps an EEPROM over software I2C using `EEPROM_Read`, `EEPROM_WriteHex` and `EEPROM_Dump`. The driver assumes a 7-bit device address of 0x50, two-byte memory addresses and 16-byte write pages.",
     "requires": "",
     "define": "Enabled by defining \"<b>ENABLE_SIMPLEEEPROM</b>\" for your platform in [obk_config.h](https://github.com/openshwprojects/OpenBK7231T_App/blob/main/src/obk_config.h) "
   },
   {
     "name": "MultiPinI2CScanner",
     "title": "TODO",
-    "descr": "qq.",
+    "descr": "Probes different GPIO pairs as I2C clock and data lines to find devices with unknown wiring. Logs the SDA pin, SCL pin and 7-bit address for each response.",
     "requires": "",
     "define": "Enabled by defining \"<b>ENABLE_MULTIPINI2CSCANNER</b>\" for your platform in [obk_config.h](https://github.com/openshwprojects/OpenBK7231T_App/blob/main/src/obk_config.h) "
   },
@@ -253,7 +254,7 @@
   {
     "name": "HLW8112SPI",
     "title": "TODO",
-    "descr": "TODO",
+    "descr": "Reads an HLW8112 energy meter over SPI. Reports voltage, frequency and power factor, plus current, active power and separate import and export energy totals for each of the two inputs. See the [device example](https://www.elektroda.com/rtvforum/topic4130528.html).",
     "requires": "",
     "define": "Enabled by defining \"<b>ENABLE_DRIVER_HLW8112SPI</b>\" for your platform in [obk_config.h](https://github.com/openshwprojects/OpenBK7231T_App/blob/main/src/obk_config.h) "
   },
@@ -302,7 +303,7 @@
   {
     "name": "MAX31855",
     "title": "TODO",
-    "descr": "T",
+    "descr": "Reads a MAX31855 thermocouple converter over software SPI. Logs the thermocouple and cold-junction temperatures. The current driver does not update the target channel.",
     "requires": "",
     "define": "Enabled by defining \"<b>ENABLE_DRIVER_MAX31855</b>\" for your platform in [obk_config.h](https://github.com/openshwprojects/OpenBK7231T_App/blob/main/src/obk_config.h) "
   },
@@ -344,7 +345,7 @@
   {
     "name": "RC",
     "title": "TODO",
-    "descr": "",
+    "descr": "Decodes compatible 433 MHz remote controls using an external receiver on `RCRecv` or `RCRecv_nPup`. Raises an `RC` event with the code and hold state and publishes `RfReceived` data on the MQTT `RESULT` topic.",
     "requires": "",
     "define": "Enabled by defining \"<b>ENABLE_DRIVER_RC</b>\" for your platform in [obk_config.h](https://github.com/openshwprojects/OpenBK7231T_App/blob/main/src/obk_config.h) "
   },
@@ -358,14 +359,14 @@
   {
     "name": "DDPSend",
     "title": "TODO",
-    "descr": "DDPqqqqqqq. See [DDP topic](https://www.elektroda.com/rtvforum/topic4040325.html)",
+    "descr": "Sends RGB or RGBW pixel data to a DDP receiver on UDP port 4048. Use `DDP_Send` to send a frame immediately or after a delay in milliseconds. See the [DDP topic](https://www.elektroda.com/rtvforum/topic4040325.html).",
     "requires": "",
     "define": "Enabled by defining \"<b>ENABLE_DRIVER_DDPSEND</b>\" for your platform in [obk_config.h](https://github.com/openshwprojects/OpenBK7231T_App/blob/main/src/obk_config.h) "
   },
   {
     "name": "Shutters",
     "title": "TODO",
-    "descr": "ShutterShutters",
+    "descr": "Controls motorised shutters using `ShutterA` and `ShutterB` outputs on the same channel. Use `ShutterCalibrate` to set opening and closing times and `ShutterMove` to stop or move to a target position. Position is estimated from travel time.",
     "requires": "",
     "define": "Enabled by defining \"<b>ENABLE_DRIVER_SHUTTERS</b>\" for your platform in [obk_config.h](https://github.com/openshwprojects/OpenBK7231T_App/blob/main/src/obk_config.h) "
   },
@@ -622,9 +623,37 @@
     "define": "Enabled by defining \"<b>ENABLE_DRIVER_BATTERY</b>\" for your platform in [obk_config.h](https://github.com/openshwprojects/OpenBK7231T_App/blob/main/src/obk_config.h) "
   },
   {
+    "name": "BKCharge",
+    "title": "TODO",
+    "descr": "Reports the state of the BK7252N on-chip Li-ion charger: trickle, CC, CV, full, recharge and USB present. Publishes charging, charge_full and usb_power over MQTT and can drive a channel.",
+    "requires": "",
+    "define": "Enabled by defining \"<b>ENABLE_DRIVER_BKCHARGE</b>\" for your platform in [obk_config.h](https://github.com/openshwprojects/OpenBK7231T_App/blob/main/src/obk_config.h) "
+  },
+  {
+    "name": "BKSDCard",
+    "title": "TODO",
+    "descr": "Drives the BK7252N SD host, reports the card in the slot and reads raw blocks.",
+    "requires": "",
+    "define": "Enabled by defining \"<b>ENABLE_DRIVER_BKSDCARD</b>\" for your platform in [obk_config.h](https://github.com/openshwprojects/OpenBK7231T_App/blob/main/src/obk_config.h) "
+  },
+  {
+    "name": "BKAudio",
+    "title": "TODO",
+    "descr": "Captures from the BK7252N on-chip audio ADC and reports the level: RMS, peak, and a peak held until it is read. The ring buffer is drained from the quick tick, and the driver reports the sample rate it actually observes so that coverage can be checked.",
+    "requires": "",
+    "define": "Enabled by defining \"<b>ENABLE_DRIVER_BKAUDIO</b>\" for your platform in [obk_config.h](https://github.com/openshwprojects/OpenBK7231T_App/blob/main/src/obk_config.h) "
+  },
+  {
+    "name": "BKRTC",
+    "title": "BK7252N RTC clock",
+    "descr": "Keeps a wall clock on the always-on RTC counter of the BK7252N. The clock is anchored to NTP, re-anchored only when a fresh NTP response disagrees with it by five seconds or more, and the driver reports how far the software second counter has drifted from the hardware one.",
+    "requires": "",
+    "define": "Enabled by defining \"<b>ENABLE_DRIVER_RTC</b>\" for your platform in [obk_config.h](https://github.com/openshwprojects/OpenBK7231T_App/blob/main/src/obk_config.h) "
+  },
+  {
     "name": "BKPartitions",
     "title": "TODO",
-    "descr": "o.",
+    "descr": "Scans the first 2 MiB of Beken flash for FAL partition records and logs each detected partition name, flash device, offset, size and record layout.",
     "requires": "",
     "define": "Enabled by defining \"<b>ENABLE_DRIVER_BKPARTITIONS</b>\" for your platform in [obk_config.h](https://github.com/openshwprojects/OpenBK7231T_App/blob/main/src/obk_config.h) "
   },
@@ -641,6 +670,13 @@
     "descr": "UART to TCP bridge, mainly for WiFi Zigbee coordinators.",
     "requires": "",
     "define": "Enabled by defining \"<b>ENABLE_DRIVER_UART_TCP</b>\" for your platform in [obk_config.h](https://github.com/openshwprojects/OpenBK7231T_App/blob/main/src/obk_config.h) "
+  },
+  {
+    "name": "GaitekAC",
+    "title": "Gaitek air conditioner",
+    "descr": "Controls a Gaitek air conditioner over UART and reports its operating state.",
+    "requires": "",
+    "define": "Enabled by defining \"<b>ENABLE_DRIVER_GAITEKAC</b>\" for your platform in [obk_config.h](https://github.com/openshwprojects/OpenBK7231T_App/blob/main/src/obk_config.h) "
   },
   {
     "name": "TXWCAM",
@@ -676,5 +712,19 @@
     "descr": "MQTT Server driver.",
     "requires": "",
     "define": "Enabled by defining \"<b>ENABLE_DRIVER_MQTTSERVER</b>\" for your platform in [obk_config.h](https://github.com/openshwprojects/OpenBK7231T_App/blob/main/src/obk_config.h) "
+  },
+  {
+    "name": "VKL060",
+    "title": "TODO",
+    "descr": "VKL060 segment LCD driver (soft I2C).",
+    "requires": "",
+    "define": "Enabled by defining \"<b>ENABLE_DRIVER_VKL060</b>\" for your platform in [obk_config.h](https://github.com/openshwprojects/OpenBK7231T_App/blob/main/src/obk_config.h) "
+  },
+  {
+    "name": "IR_Proxy",
+    "title": "MQTT IR Proxy",
+    "descr": "MQTT IR Proxy for Home Assistant",
+    "requires": "",
+    "define": "Enabled by defining \"<b>ENABLE_DRIVER_IR_PROXY</b>\" for your platform in [obk_config.h](https://github.com/openshwprojects/OpenBK7231T_App/blob/main/src/obk_config.h) "
   }
 ]

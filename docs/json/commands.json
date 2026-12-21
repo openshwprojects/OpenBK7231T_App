@@ -261,6 +261,51 @@
     "examples": "berry 1+2"
   },
   {
+    "name": "BKAudioClose",
+    "args": "",
+    "descr": "Stops capture and closes the microphone.",
+    "fn": "CMD_BKAudioClose",
+    "file": "driver/drv_audio.c",
+    "requires": "",
+    "examples": "BKAudioClose"
+  },
+  {
+    "name": "BKAudioDump",
+    "args": "",
+    "descr": "Prints the sixteen most recent raw samples.",
+    "fn": "CMD_BKAudioDump",
+    "file": "driver/drv_audio.c",
+    "requires": "",
+    "examples": "BKAudioDump"
+  },
+  {
+    "name": "BKAudioGain",
+    "args": "[Gain]",
+    "descr": "Sets the microphone input gain, 0 to 124.",
+    "fn": "CMD_BKAudioGain",
+    "file": "driver/drv_audio.c",
+    "requires": "",
+    "examples": "BKAudioGain 45"
+  },
+  {
+    "name": "BKAudioInfo",
+    "args": "",
+    "descr": "Prints capture statistics and clears the held peak.",
+    "fn": "CMD_BKAudioInfo",
+    "file": "driver/drv_audio.c",
+    "requires": "",
+    "examples": "BKAudioInfo"
+  },
+  {
+    "name": "BKAudioOpen",
+    "args": "[ModeBits][Rate]",
+    "descr": "Opens the microphone. Mode bit one selects DMA, bit two selects the line input. Rate defaults to 8000.",
+    "fn": "CMD_BKAudioOpen",
+    "file": "driver/drv_audio.c",
+    "requires": "",
+    "examples": "BKAudioOpen 0 8000"
+  },
+  {
     "name": "BL0939_ClearEnergy",
     "args": "[a|b|all]",
     "descr": "Clear BL0939 accumulated import/export kWh counters.",
@@ -495,6 +540,42 @@
     "examples": ""
   },
   {
+    "name": "BTProxyConnect",
+    "args": "[MAC] [addrType]",
+    "descr": "Debug: open a BLE GATT connection locally (no API client needed)",
+    "fn": "CMD_BTProxyConnect",
+    "file": "hal/generic/hal_bt_proxy_generic.c",
+    "requires": "ENABLE_BT_PROXY_GATT",
+    "examples": "BTProxyConnect AA:BB:CC:DD:EE:FF 0"
+  },
+  {
+    "name": "BTProxyDisconnect",
+    "args": "",
+    "descr": "Debug: disconnect all BLE GATT links",
+    "fn": "CMD_BTProxyDisconnect",
+    "file": "hal/generic/hal_bt_proxy_generic.c",
+    "requires": "ENABLE_BT_PROXY_GATT",
+    "examples": ""
+  },
+  {
+    "name": "BTProxyLeds",
+    "args": "[redChannel] [blueChannel]",
+    "descr": "Status LEDs for the ESPHome BT proxy. Blue: Home Assistant connected. Red: blinking while connecting/discovering, solid while a BLE device is connected. -1 disables.",
+    "fn": "CMD_BTProxyLeds",
+    "file": "hal/generic/hal_bt_proxy_generic.c",
+    "requires": "ENABLE_DRIVER_ESPHOME_API",
+    "examples": "BTProxyLeds 60 61"
+  },
+  {
+    "name": "BTProxyStatus",
+    "args": "",
+    "descr": "Log BT proxy scan/link/task diagnostics",
+    "fn": "CMD_BTProxyStatus",
+    "file": "hal/generic/hal_bt_proxy_generic.c",
+    "requires": "ENABLE_BT_PROXY_GATT",
+    "examples": ""
+  },
+  {
     "name": "BTSetScanMode",
     "args": "[isActive]",
     "descr": "Set BT scan mode: 1 = active (request scan responses; needed e.g. for Tuya BLE devices, which only advertise their protocol version in the scan response), 0 = passive. Can be used before the stack is ready (e.g. in the startup command); it is applied once BT is up.",
@@ -528,51 +609,6 @@
     "fn": "CMD_StopScan",
     "file": "hal/generic/hal_bt_proxy_generic.c",
     "requires": "ENABLE_BT_PROXY",
-    "examples": ""
-  },
-  {
-    "name": "BTStopScan",
-    "args": "TODO",
-    "descr": "",
-    "fn": "CMD_StopScan",
-    "file": "hal/generic/hal_bt_proxy_generic.c",
-    "requires": "",
-    "examples": ""
-  },
-  {
-    "name": "BTProxyLeds",
-    "args": "[redChannel] [blueChannel]",
-    "descr": "Status LEDs for the ESPHome BT proxy. Blue: Home Assistant connected. Red: blinking while connecting/discovering, solid while a BLE device is connected. -1 disables.",
-    "fn": "CMD_BTProxyLeds",
-    "file": "hal/generic/hal_bt_proxy_generic.c",
-    "requires": "ENABLE_DRIVER_ESPHOME_API",
-    "examples": "BTProxyLeds 60 61"
-  },
-  {
-    "name": "BTProxyStatus",
-    "args": "",
-    "descr": "Log BT proxy scan/link/task diagnostics",
-    "fn": "CMD_BTProxyStatus",
-    "file": "hal/generic/hal_bt_proxy_generic.c",
-    "requires": "ENABLE_BT_PROXY_GATT",
-    "examples": ""
-  },
-  {
-    "name": "BTProxyConnect",
-    "args": "[MAC] [addrType]",
-    "descr": "Debug: open a BLE GATT connection locally (no API client needed)",
-    "fn": "CMD_BTProxyConnect",
-    "file": "hal/generic/hal_bt_proxy_generic.c",
-    "requires": "ENABLE_BT_PROXY_GATT",
-    "examples": "BTProxyConnect AA:BB:CC:DD:EE:FF 0"
-  },
-  {
-    "name": "BTProxyDisconnect",
-    "args": "",
-    "descr": "Debug: disconnect all BLE GATT links",
-    "fn": "CMD_BTProxyDisconnect",
-    "file": "hal/generic/hal_bt_proxy_generic.c",
-    "requires": "ENABLE_BT_PROXY_GATT",
     "examples": ""
   },
   {
@@ -610,6 +646,33 @@
     "file": "cmnds/cmd_channels.c",
     "requires": "",
     "examples": ""
+  },
+  {
+    "name": "ChargeChannel",
+    "args": "[ChannelIndex]",
+    "descr": "Publishes the charging state to the given channel, 1 while the charger is in trickle, CC or CV.",
+    "fn": "BKCharge_Cmd_Channel",
+    "file": "driver/drv_bkCharge.c",
+    "requires": "",
+    "examples": "ChargeChannel 5"
+  },
+  {
+    "name": "ChargeEnable",
+    "args": "[0or1]",
+    "descr": "Enables or disables the on-chip charger. The SDK configures and calibrates it but leaves it off, so this is what actually starts charging.",
+    "fn": "BKCharge_Cmd_Enable",
+    "file": "driver/drv_bkCharge.c",
+    "requires": "",
+    "examples": "ChargeEnable 1"
+  },
+  {
+    "name": "ChargeState",
+    "args": "",
+    "descr": "Logs the charger phase, whether it is enabled, the current limit and the raw status bits.",
+    "fn": "BKCharge_Cmd_State",
+    "file": "driver/drv_bkCharge.c",
+    "requires": "",
+    "examples": "ChargeState"
   },
   {
     "name": "chart_add",
@@ -838,6 +901,15 @@
   },
   {
     "name": "CurrentSet",
+    "args": "TODO",
+    "descr": "",
+    "fn": "BL0939_CalibrateCurrentAB",
+    "file": "driver/drv_bl0939.c",
+    "requires": "",
+    "examples": ""
+  },
+  {
+    "name": "CurrentSet",
     "args": "Current",
     "descr": "Measure the real Current with an external, reliable power meter and enter this Current via this command to calibrate. The calibration is automatically saved in the flash memory.",
     "fn": "CalibrateCurrent",
@@ -932,6 +1004,15 @@
     "descr": "This sets the delta value for SmartDimmer/SmartButtonForLEDs hold event. This determines the amount of change of dimmer per hold event.",
     "fn": "dimmerDelta",
     "file": "cmnds/cmd_newLEDDriver.c",
+    "requires": "",
+    "examples": ""
+  },
+  {
+    "name": "Disconnect",
+    "args": "TODO",
+    "descr": "",
+    "fn": "CMD_Disconnect",
+    "file": "cmnds/cmd_main.c",
     "requires": "",
     "examples": ""
   },
@@ -1134,11 +1215,119 @@
     "examples": ""
   },
   {
+    "name": "ftp_auth",
+    "args": "TODO",
+    "descr": "",
+    "fn": "Cmd_FTP_Auth",
+    "file": "driver/drv_ftp.c",
+    "requires": "",
+    "examples": ""
+  },
+  {
+    "name": "ftp_port",
+    "args": "TODO",
+    "descr": "",
+    "fn": "Cmd_FTP_Port",
+    "file": "driver/drv_ftp.c",
+    "requires": "",
+    "examples": ""
+  },
+  {
     "name": "FullBootTime",
     "args": "[Value]",
     "descr": "Sets time in seconds after which boot is marked as valid. This is related to emergency AP mode which is enabled by powering on/off device 5 times quickly.",
     "fn": "CMD_FullBootTime",
     "file": "cmnds/cmd_channels.c",
+    "requires": "",
+    "examples": ""
+  },
+  {
+    "name": "GaitekACFan",
+    "args": "TODO",
+    "descr": "",
+    "fn": "CMD_GaitekACFan",
+    "file": "driver/drv_gaitekAC.c",
+    "requires": "",
+    "examples": ""
+  },
+  {
+    "name": "GaitekACHAMode",
+    "args": "TODO",
+    "descr": "",
+    "fn": "CMD_GaitekACHAMode",
+    "file": "driver/drv_gaitekAC.c",
+    "requires": "",
+    "examples": ""
+  },
+  {
+    "name": "GaitekACMode",
+    "args": "TODO",
+    "descr": "",
+    "fn": "CMD_GaitekACMode",
+    "file": "driver/drv_gaitekAC.c",
+    "requires": "",
+    "examples": ""
+  },
+  {
+    "name": "GaitekACNight",
+    "args": "TODO",
+    "descr": "",
+    "fn": "CMD_GaitekACNight",
+    "file": "driver/drv_gaitekAC.c",
+    "requires": "",
+    "examples": ""
+  },
+  {
+    "name": "GaitekACPower",
+    "args": "TODO",
+    "descr": "",
+    "fn": "CMD_GaitekACPower",
+    "file": "driver/drv_gaitekAC.c",
+    "requires": "",
+    "examples": ""
+  },
+  {
+    "name": "GaitekACPreset",
+    "args": "TODO",
+    "descr": "",
+    "fn": "CMD_GaitekACPreset",
+    "file": "driver/drv_gaitekAC.c",
+    "requires": "",
+    "examples": ""
+  },
+  {
+    "name": "GaitekACPublish",
+    "args": "TODO",
+    "descr": "",
+    "fn": "CMD_GaitekACPublish",
+    "file": "driver/drv_gaitekAC.c",
+    "requires": "",
+    "examples": ""
+  },
+  {
+    "name": "GaitekACRefresh",
+    "args": "TODO",
+    "descr": "",
+    "fn": "CMD_GaitekACRefresh",
+    "file": "driver/drv_gaitekAC.c",
+    "requires": "",
+    "examples": ""
+  },
+  {
+    "name": "GaitekACTemp",
+    "args": "TODO",
+    "descr": "",
+    "fn": "CMD_GaitekACTemp",
+    "file": "driver/drv_gaitekAC.c",
+    "requires": "",
+    "examples": ""
+  },
+  {
+    "name": "GaitekACTimer",
+    "args": "TODO",
+    "descr": "",
+    "fn": "CMD_GaitekACTimer",
+    "file": "driver/drv_gaitekAC.c",
     "requires": "",
     "examples": ""
   },
@@ -1546,6 +1735,15 @@
     "file": "cmnds/cmd_newLEDDriver.c",
     "requires": "",
     "examples": ""
+  },
+  {
+    "name": "led_colorBlendLimit",
+    "args": "[Limit]",
+    "descr": "Limits blended RGB colors to the given multiple of one color channel at full, after gamma and RGB calibration. A blend over the limit dims all three channels together, so the hue does not drift, and a single saturated color is never reduced at 1 or more. 0 (the default) disables it; 1 matches many stock Tuya bulbs.",
+    "fn": "cmdColorBlendLimit",
+    "file": "cmnds/cmd_newLEDDriver.c",
+    "requires": "",
+    "examples": "led_colorBlendLimit 1"
   },
   {
     "name": "led_colorMult",
@@ -2341,6 +2539,15 @@
   },
   {
     "name": "PowerSet",
+    "args": "TODO",
+    "descr": "",
+    "fn": "BL0939_CalibratePowerAB",
+    "file": "driver/drv_bl0939.c",
+    "requires": "",
+    "examples": ""
+  },
+  {
+    "name": "PowerSet",
     "args": "Power",
     "descr": "Measure the real Power with an external, reliable power meter and enter this Power via this command to calibrate. The calibration is automatically saved in the flash memory.",
     "fn": "CalibratePower",
@@ -2682,6 +2889,15 @@
     "examples": ""
   },
   {
+    "name": "RTCTime",
+    "args": "",
+    "descr": "Prints the hardware RTC uptime, the derived wall clock, and how far the software clock has drifted from it.",
+    "fn": "CMD_RTCTime",
+    "file": "driver/drv_rtc.c",
+    "requires": "",
+    "examples": "RTCTime"
+  },
+  {
     "name": "SafeMode",
     "args": "[OptionalDelayBeforeRestart]",
     "descr": "Forces device reboot into safe mode (open ap with disabled drivers). Argument is a delay to restart in seconds, optional, minimal delay is 1",
@@ -2707,6 +2923,96 @@
     "file": "cmnds/cmd_main.c",
     "requires": "",
     "examples": ""
+  },
+  {
+    "name": "SDCardDetectPin",
+    "args": "[Pin][ActiveLow]",
+    "descr": "Sets the card detect pin, or -1 to assume a card is always present. ActiveLow defaults to one.",
+    "fn": "CMD_SDCardDetectPin",
+    "file": "driver/drv_sdcard.c",
+    "requires": "",
+    "examples": "SDCardDetectPin 23 1"
+  },
+  {
+    "name": "SDCardDump",
+    "args": "[Offset]",
+    "descr": "Selects which sixteen bytes of the last read block are shown on the status page.",
+    "fn": "CMD_SDCardDump",
+    "file": "driver/drv_sdcard.c",
+    "requires": "",
+    "examples": "SDCardDump 446"
+  },
+  {
+    "name": "SDCardFormat",
+    "args": "[SectorCount]",
+    "descr": "Writes a fresh FAT32 filesystem, destroying everything on the card. The card's exact sector count must be passed to confirm.",
+    "fn": "CMD_SDCardFormat",
+    "file": "driver/drv_sdcard.c",
+    "requires": "",
+    "examples": "SDCardFormat 124735488"
+  },
+  {
+    "name": "SDCardFs",
+    "args": "[Enable]",
+    "descr": "Mounts the FAT filesystem on the card, or unmounts it when given zero.",
+    "fn": "CMD_SDCardFs",
+    "file": "driver/drv_sdcard.c",
+    "requires": "",
+    "examples": "SDCardFs 1"
+  },
+  {
+    "name": "SDCardFsBase",
+    "args": "[StartLBA]",
+    "descr": "Offsets every filesystem sector access, so a partition can be mounted as if it were the whole card.",
+    "fn": "CMD_SDCardFsBase",
+    "file": "driver/drv_sdcard.c",
+    "requires": "",
+    "examples": "SDCardFsBase 2048"
+  },
+  {
+    "name": "SDCardInfo",
+    "args": "",
+    "descr": "Prints the detect pin state, card identity and read counters.",
+    "fn": "CMD_SDCardInfo",
+    "file": "driver/drv_sdcard.c",
+    "requires": "",
+    "examples": "SDCardInfo"
+  },
+  {
+    "name": "SDCardMount",
+    "args": "",
+    "descr": "Initialises the card in the slot and reports its type and capacity.",
+    "fn": "CMD_SDCardMount",
+    "file": "driver/drv_sdcard.c",
+    "requires": "",
+    "examples": "SDCardMount"
+  },
+  {
+    "name": "SDCardRead",
+    "args": "[Block][Count]",
+    "descr": "Reads up to eight blocks and dumps the first sixty four bytes of each.",
+    "fn": "CMD_SDCardRead",
+    "file": "driver/drv_sdcard.c",
+    "requires": "",
+    "examples": "SDCardRead 0"
+  },
+  {
+    "name": "SDCardUnmount",
+    "args": "",
+    "descr": "Releases the card and powers the host down.",
+    "fn": "CMD_SDCardUnmount",
+    "file": "driver/drv_sdcard.c",
+    "requires": "",
+    "examples": "SDCardUnmount"
+  },
+  {
+    "name": "SDCardZero",
+    "args": "[Block][Count]",
+    "descr": "Writes zeroes over a range of blocks, at most two hundred and fifty six per call.",
+    "fn": "CMD_SDCardZero",
+    "file": "driver/drv_sdcard.c",
+    "requires": "",
+    "examples": "SDCardZero 2080 256"
   },
   {
     "name": "sendGet",
@@ -3062,11 +3368,11 @@
   {
     "name": "SHT_ClearStatus",
     "args": "",
-    "descr": "Clear Sensor Status",
+    "descr": "Clear Sensor Status. The sensor powers on with an alert pending, so run this after SHT_SetAlert or ALERT stays high.",
     "fn": "SHT3X_ClearStatusCmd",
     "file": "driver/drv_sht3x.c",
     "requires": "",
-    "examples": "SHT_ClearStatusCmd"
+    "examples": "SHT_ClearStatus"
   },
   {
     "name": "SHT_cycle",
@@ -3084,7 +3390,7 @@
     "fn": "SHT3X_GetStatusCmd",
     "file": "driver/drv_sht3x.c",
     "requires": "",
-    "examples": "SHT_GetStatusCmd"
+    "examples": "SHT_GetStatus"
   },
   {
     "name": "SHT_Heater",
@@ -3098,7 +3404,7 @@
   {
     "name": "SHT_LaunchPer",
     "args": "[msb][lsb]",
-    "descr": "Launch/Change periodical capture for SHT Sensor",
+    "descr": "Launch/Change periodical capture for SHT Sensor. SHT_SetAlert needs this: the sensor only compares readings against its alert limits while measuring periodically.",
     "fn": "SHT3X_ChangePer",
     "file": "driver/drv_sht3x.c",
     "requires": "",
@@ -3120,7 +3426,7 @@
     "fn": "SHT3X_MeasurePer",
     "file": "driver/drv_sht3x.c",
     "requires": "",
-    "examples": "SHT_Measure"
+    "examples": "SHT_MeasurePer"
   },
   {
     "name": "SHT_ReadAlert",
@@ -3129,16 +3435,16 @@
     "fn": "SHT3X_ReadAlertCmd",
     "file": "driver/drv_sht3x.c",
     "requires": "",
-    "examples": "SHT_ReadAlertCmd"
+    "examples": "SHT_ReadAlert"
   },
   {
     "name": "SHT_SetAlert",
     "args": "[temp_high, temp_low, hum_high, hum_low]",
-    "descr": "Set Sensor alert configuration",
+    "descr": "Set Sensor alert configuration. Clear limits are set 0.5 C and 2% inside the given ones. Arguments accept expressions and channel variables. Needs SHT_LaunchPer running, then SHT_ClearStatus.",
     "fn": "SHT3X_SetAlertCmd",
     "file": "driver/drv_sht3x.c",
     "requires": "all",
-    "examples": "SHT_SetAlertCmd"
+    "examples": "SHT_SetAlert 30 10 80 20"
   },
   {
     "name": "SHT_StopPer",
@@ -3223,12 +3529,12 @@
   },
   {
     "name": "SM2135_Current",
-    "args": "[RGBLimit][CWLimit]",
-    "descr": "Sets the maximum current for LED driver. Please note that arguments are using SM2135 codes, see [full list of codes here](https://www.elektroda.com/rtvforum/viewtopic.php?p=20493415#20493415)",
+    "args": "[CWCode][RGBCode]",
+    "descr": "Sets the maximum current for LED driver. Both arguments are SM2135 codes, not mA: code = (mA - 10) / 5, so 2 is 20 mA and 6 is 40 mA. CW takes codes 0-10 (10-60 mA) and RGB codes 0-7 (10-45 mA). The first argument sets the CW channels and the second the RGB channels, so 20 mA RGB with 40 mA CW is SM2135_Current 6 2. See [full list of codes here](https://www.elektroda.com/rtvforum/viewtopic.php?p=20493415#20493415)",
     "fn": "SM2135_Current",
     "file": "driver/drv_sm2135.c",
     "requires": "",
-    "examples": ""
+    "examples": "SM2135_Current 6 2"
   },
   {
     "name": "SM2135_Map",
@@ -3272,6 +3578,15 @@
     "descr": "Don't use it. It's for direct access of SM2235 driver. You don't need it because LED driver automatically calls it, so just use led_basecolor_rgb",
     "fn": "CMD_LEDDriver_WriteRGBCW",
     "file": "driver/drv_sm2235.c",
+    "requires": "",
+    "examples": ""
+  },
+  {
+    "name": "smb_auth",
+    "args": "TODO",
+    "descr": "",
+    "fn": "Cmd_SMB_Auth",
+    "file": "driver/drv_smb.c",
     "requires": "",
     "examples": ""
   },
@@ -4131,6 +4446,15 @@
     "examples": ""
   },
   {
+    "name": "usb_status",
+    "args": "TODO",
+    "descr": "",
+    "fn": "CMD_USB_Status",
+    "file": "hal/rtl8196c/hal_vfs_rtl8196c.c",
+    "requires": "",
+    "examples": ""
+  },
+  {
     "name": "vacuum/command",
     "args": "TODO",
     "descr": "",
@@ -4176,6 +4500,114 @@
     "examples": "`VCPPublishThreshold 0.5 0.02 1`"
   },
   {
+    "name": "vfs_profile",
+    "args": "TODO",
+    "descr": "",
+    "fn": "CMD_VFS_Profile",
+    "file": "hal/rtl8196c/hal_vfs_rtl8196c.c",
+    "requires": "",
+    "examples": ""
+  },
+  {
+    "name": "VKL060_Off",
+    "args": "",
+    "descr": "Switch the LCD display off (sleep mode, ~2-3 uA).",
+    "fn": "VKL060_OffCmd",
+    "file": "driver/drv_vkl060.c",
+    "requires": "",
+    "examples": "VKL060_Off"
+  },
+  {
+    "name": "VKL060_On",
+    "args": "",
+    "descr": "Switch the LCD display on.",
+    "fn": "VKL060_OnCmd",
+    "file": "driver/drv_vkl060.c",
+    "requires": "",
+    "examples": "VKL060_On"
+  },
+  {
+    "name": "VKL060_SetConnected",
+    "args": "[0|1]",
+    "descr": "Set link indicator (inverted, like LKTMZL02: symbol shows when NOT connected). When not called, the driver shows the WiFi connection state automatically.",
+    "fn": "VKL060_SetConnectedCmd",
+    "file": "driver/drv_vkl060.c",
+    "requires": "",
+    "examples": "VKL060_SetConnected 1"
+  },
+  {
+    "name": "VKL060_SetUnit",
+    "args": "[C|F|N]",
+    "descr": "Set the temperature display unit (C = Celsius, F = Fahrenheit default, N = no symbol).",
+    "fn": "VKL060_SetUnitCmd",
+    "file": "driver/drv_vkl060.c",
+    "requires": "",
+    "examples": "VKL060_SetUnit C"
+  },
+  {
+    "name": "VKL060_ShowBattery",
+    "args": "[0..100]",
+    "descr": "Show the battery icon with the given level (percent).",
+    "fn": "VKL060_ShowBatteryCmd",
+    "file": "driver/drv_vkl060.c",
+    "requires": "",
+    "examples": "VKL060_ShowBattery 100"
+  },
+  {
+    "name": "VKL060_ShowErr",
+    "args": "",
+    "descr": "Show 'EE.EE' sensor error screen.",
+    "fn": "VKL060_ShowErrCmd",
+    "file": "driver/drv_vkl060.c",
+    "requires": "",
+    "examples": "VKL060_ShowErr"
+  },
+  {
+    "name": "VKL060_ShowHumidity",
+    "args": "[percent]",
+    "descr": "Show humidity in percent (e.g. 62 = 62%).",
+    "fn": "VKL060_ShowHumidityCmd",
+    "file": "driver/drv_vkl060.c",
+    "requires": "",
+    "examples": "VKL060_ShowHumidity 62"
+  },
+  {
+    "name": "VKL060_ShowReset",
+    "args": "",
+    "descr": "Show blinking 'oo.oo' reset screen.",
+    "fn": "VKL060_ShowResetCmd",
+    "file": "driver/drv_vkl060.c",
+    "requires": "",
+    "examples": "VKL060_ShowReset"
+  },
+  {
+    "name": "VKL060_ShowTemp",
+    "args": "[x10]",
+    "descr": "Show temperature, value is in 0.1 C (e.g. 235 = 23.5 C), converted to the current unit.",
+    "fn": "VKL060_ShowTempCmd",
+    "file": "driver/drv_vkl060.c",
+    "requires": "",
+    "examples": "VKL060_ShowTemp 235"
+  },
+  {
+    "name": "VKL060_Test",
+    "args": "",
+    "descr": "Initialize LCD and show a test pattern (88.8 + 88%).",
+    "fn": "VKL060_TestCmd",
+    "file": "driver/drv_vkl060.c",
+    "requires": "",
+    "examples": "startDriver VKL060 28 9; VKL060_Test"
+  },
+  {
+    "name": "VoltageSet",
+    "args": "TODO",
+    "descr": "",
+    "fn": "BL0939_CalibrateVoltage",
+    "file": "driver/drv_bl0939.c",
+    "requires": "",
+    "examples": ""
+  },
+  {
     "name": "VoltageSet",
     "args": "Voltage",
     "descr": "Measure the real voltage with an external, reliable power meter and enter this voltage via this command to calibrate. The calibration is automatically saved in the flash memory.",
@@ -4219,5 +4651,122 @@
     "file": "driver/drv_widget.c",
     "requires": "",
     "examples": ""
+  },
+  {
+    "name": "XiaomiCompact4_ButtonStats",
+    "args": "TODO",
+    "descr": "",
+    "fn": "CMD_XiaomiCompact4_ButtonStats",
+    "file": "driver/drv_xiaomi_compact4.c",
+    "requires": "",
+    "examples": ""
+  },
+  {
+    "name": "XiaomiCompact4_ForensicStats",
+    "args": "TODO",
+    "descr": "",
+    "fn": "CMD_XiaomiCompact4_ForensicStats",
+    "file": "driver/drv_xiaomi_compact4.c",
+    "requires": "",
+    "examples": ""
+  },
+  {
+    "name": "XiaomiCompact4_I2CStats",
+    "args": "TODO",
+    "descr": "",
+    "fn": "CMD_XiaomiCompact4_I2CStats",
+    "file": "driver/drv_xiaomi_compact4.c",
+    "requires": "",
+    "examples": ""
+  },
+  {
+    "name": "XiaomiCompact4_PM25Stats",
+    "args": "TODO",
+    "descr": "",
+    "fn": "CMD_XiaomiCompact4_PM25Stats",
+    "file": "driver/drv_xiaomi_compact4.c",
+    "requires": "",
+    "examples": ""
+  },
+  {
+    "name": "XiaomiCompact4_ResetFilter",
+    "args": "",
+    "descr": "Resets the Xiaomi Compact 4 filter usage counter",
+    "fn": "CMD_XiaomiCompact4_ResetFilter",
+    "file": "driver/drv_xiaomi_compact4.c",
+    "requires": "XiaomiCompact4",
+    "examples": "XiaomiCompact4_ResetFilter"
+  },
+  {
+    "name": "XiaomiCompact4_SetBrightness",
+    "args": "[FULL/MID/ZERO or 0-2]",
+    "descr": "Sets the Xiaomi Compact 4 display brightness",
+    "fn": "CMD_XiaomiCompact4_SetBrightness",
+    "file": "driver/drv_xiaomi_compact4.c",
+    "requires": "XiaomiCompact4",
+    "examples": "XiaomiCompact4_SetBrightness MID"
+  },
+  {
+    "name": "XiaomiCompact4_SetChildLock",
+    "args": "[0/1]",
+    "descr": "Disables or enables the Xiaomi Compact 4 child lock",
+    "fn": "CMD_XiaomiCompact4_SetChildLock",
+    "file": "driver/drv_xiaomi_compact4.c",
+    "requires": "XiaomiCompact4",
+    "examples": "XiaomiCompact4_SetChildLock 1"
+  },
+  {
+    "name": "XiaomiCompact4_SetFavSpeed",
+    "args": "[0-100]",
+    "descr": "Sets the favorite-mode motor speed percentage",
+    "fn": "CMD_XiaomiCompact4_SetFavSpeed",
+    "file": "driver/drv_xiaomi_compact4.c",
+    "requires": "XiaomiCompact4",
+    "examples": "XiaomiCompact4_SetFavSpeed 70"
+  },
+  {
+    "name": "XiaomiCompact4_SetFilterLifespan",
+    "args": "[1-365]",
+    "descr": "Sets the expected filter lifespan in days",
+    "fn": "CMD_XiaomiCompact4_SetFilterLifespan",
+    "file": "driver/drv_xiaomi_compact4.c",
+    "requires": "XiaomiCompact4",
+    "examples": "XiaomiCompact4_SetFilterLifespan 365"
+  },
+  {
+    "name": "XiaomiCompact4_SetMode",
+    "args": "[FAV/NIGHT/AUTO or 0-2]",
+    "descr": "Selects the favorite, night, or automatic purifier mode",
+    "fn": "CMD_XiaomiCompact4_SetMode",
+    "file": "driver/drv_xiaomi_compact4.c",
+    "requires": "XiaomiCompact4",
+    "examples": "XiaomiCompact4_SetMode AUTO"
+  },
+  {
+    "name": "XiaomiCompact4_SetNightSpeed",
+    "args": "[0-100]",
+    "descr": "Sets the night-mode motor speed percentage",
+    "fn": "CMD_XiaomiCompact4_SetNightSpeed",
+    "file": "driver/drv_xiaomi_compact4.c",
+    "requires": "XiaomiCompact4",
+    "examples": "XiaomiCompact4_SetNightSpeed 30"
+  },
+  {
+    "name": "XiaomiCompact4_SetPFactor",
+    "args": "[0.01-10.00]",
+    "descr": "Sets the PM2.5 multiplier used by automatic mode",
+    "fn": "CMD_XiaomiCompact4_SetPFactor",
+    "file": "driver/drv_xiaomi_compact4.c",
+    "requires": "XiaomiCompact4",
+    "examples": "XiaomiCompact4_SetPFactor 1.51"
+  },
+  {
+    "name": "XiaomiCompact4_SetPower",
+    "args": "[0/1]",
+    "descr": "Turns the Xiaomi Compact 4 purifier on or off",
+    "fn": "CMD_XiaomiCompact4_SetPower",
+    "file": "driver/drv_xiaomi_compact4.c",
+    "requires": "XiaomiCompact4",
+    "examples": "XiaomiCompact4_SetPower 1"
   }
 ]
