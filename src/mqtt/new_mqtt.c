@@ -714,6 +714,10 @@ int channelGet(obk_mqtt_request_t* request) {
 			}
 		}
 	}
+	if (stribegins(p, "led_colorMode")) {
+		sendColorMode();
+		return 1;
+	}
 #endif
 
 	return 0;
