@@ -887,7 +887,20 @@ extern "C" void DRV_IR_RunFrame(){
 				}
 #endif
 
-				if(ourReceiver->decodedIRData.protocol != UNKNOWN) {
+				if (ourReceiver->decodedIRData.protocol == UNKNOWN) {
+					// Generic/raw remotes (NRZ-encoded, no registered decoder - e.g. AEG/
+					// Electrolux Hob2Hood) always decode as UNKNOWN and previously had no
+					// event at all, so addEventHandler2/3 could never hook them. Fire a
+					// dedicated event carrying the same hash already shown in the log/MQTT
+					// (decodedRawData) when OBK_FLAG_IR_ALLOW_UNKNOWN is enabled, so e.g.
+					// "addEventHandler2 IR_UNKNOWN 0xE208293C 0 <cmd>" works directly.
+					uint32_t counter_in = ir_counter;
+					EventHandlers_FireEvent2(CMD_EVENT_IR_UNKNOWN,
+						(int)ourReceiver->decodedIRData.decodedRawData, 0);
+					uint32_t counter_dur = ((ir_counter - counter_in)*50)/1000;
+					ADDLOG_DEBUG(LOG_FEATURE_IR, (char *)"IR fire event took %dms", counter_dur);
+				}
+				else {
 					snprintf(out, sizeof(out), "%X", ourReceiver->decodedIRData.command);
 					int tgType = 0;
 					switch(ourReceiver->decodedIRData.protocol)
@@ -910,13 +923,13 @@ extern "C" void DRV_IR_RunFrame(){
 					case SONY:
 						tgType = CMD_EVENT_IR_SONY;
 						break;
-                    default:                        
+                    default:
                         break;
 					}
 
                     uint32_t counter_in = ir_counter;
 					// 2025.08.09 - include repeats, this should work also
-					// with older scripts 
+					// with older scripts
 					EventHandlers_FireEvent3(tgType, ourReceiver->decodedIRData.address,
 						ourReceiver->decodedIRData.command, repeat);
                     uint32_t counter_dur = ((ir_counter - counter_in)*50)/1000;

@@ -124,6 +124,7 @@ enum EventCode {
 	CMD_EVENT_IR_SAMSUNG_LG, // Argument: [Address][Command]
 	CMD_EVENT_IR_SHARP, // Argument: [Address][Command]
 	CMD_EVENT_IR_NEC, // Argument: [Address][Command]
+	CMD_EVENT_IR_UNKNOWN, // Argument: [Hash (results.value)][0] - fires only with OBK_FLAG_IR_ALLOW_UNKNOWN (setFlag 15) enabled
 
 	//CMD_EVENT_GENERIC, // TODO?
 
