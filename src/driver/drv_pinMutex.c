@@ -14,11 +14,10 @@
 
 /*
 startDriver PinMutex
-// setMutex MutexIndex ChannelIndex PinUp PinDown DelayMs
-setMutex 0 1 10 11 50
-// now, if you set channel 1 to 0, both pins are low.
-// If you set to 1, Up goes 1, if you set to 2, down goes 1
-// but there is guaranted 50ms dead time
+// setMutex index channel delayMs pinDown pinUp
+setMutex 0 1 50 10 11
+// Channel 1 selects off (0), down (1) or up (2).
+// A direct change of direction keeps both pins low for at least 50 ms.
 */
 
 // desired pin state: off, up, or down
@@ -49,7 +48,7 @@ void DRV_PinMutex_RunFrame() {
 		// skip unused slots (both pins zero)
 		if (pm->pinUp == 0 && pm->pinDown == 0) continue;
 
-		// read desired state: 0=off, 1=up, 2=down
+		// read desired state: 0=off, 1=down, 2=up
 		int desired = CHANNEL_Get(pm->channel);
 
 		// state changed? start dead-time
@@ -91,7 +90,7 @@ void DRV_PinMutex_RunFrame() {
 	}
 }
 
-// setMutex <index> <channel> <delayMs> <pinUp> <pinDown>
+// setMutex <index> <channel> <delayMs> <pinDown> <pinUp>
 static commandResult_t CMD_setMutex(const void *context, const char *cmd, const char *args, int cmdFlags) {
 	Tokenizer_TokenizeString(args, 0);
 
@@ -143,10 +142,10 @@ void DRV_PinMutex_Init() {
 		pms[i].pinUp = 0;
 		pms[i].pinDown = 0;
 	}
-	//cmddetail:{"name":"setMutex","args":"CMD_setMutex",
-	//cmddetail:"descr":"pinmutex driver (potentially for shutters)",
+	//cmddetail:{"name":"setMutex","args":"index channel delayMs pinDown pinUp",
+	//cmddetail:"descr":"Configures a pair of mutually exclusive outputs in slot 0 to 3. Channel value 0 turns both off, 1 selects pinDown and 2 selects pinUp. Set a non-negative delay in milliseconds for direct changes of direction.",
 	//cmddetail:"fn":"CMD_setMutex","file":"driver/drv_pinMutex.c","requires":"",
-	//cmddetail:"examples":""}
+	//cmddetail:"examples":"setMutex 0 1 50 10 11"}
 	CMD_RegisterCommand("setMutex", CMD_setMutex, NULL);
 }
 
