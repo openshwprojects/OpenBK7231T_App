@@ -732,6 +732,13 @@ int channelSet(obk_mqtt_request_t* request) {
 		return 0;
 	}
 
+	// An empty payload is not a value: it is what MQTT clients publish to clear a
+	// retained message. Ignore it instead of setting the channel to 0 via atoi("").
+	if (request->receivedLen <= 0) {
+		addLogAdv(LOG_INFO, LOG_FEATURE_MQTT, "channelSet: ignoring empty payload for ch %i", channel);
+		return 1;
+	}
+
 	addLogAdv(LOG_INFO, LOG_FEATURE_MQTT, "MQTT client in mqtt_incoming_data_cb data is %.*s for ch %i", MQTT_MAX_DATA_LOG_LENGTH, request->received, channel);
 
 	argument = ((const char*)request->received);

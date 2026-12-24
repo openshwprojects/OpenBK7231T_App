@@ -209,6 +209,34 @@ static void Test_MQTT_ChannelTopicOwnership(void) {
 }
 #endif
 
+static void Test_MQTT_Channels_EmptyPayload() {
+	SIM_ClearOBK(0);
+	SIM_ClearAndPrepareForMQTTTesting("myTestDevice", "bekens");
+
+	PIN_SetPinRoleForPinIndex(9, IOR_Relay);
+	PIN_SetPinChannelForPinIndex(9, 1);
+
+	CMD_ExecuteCommand("setChannel 1 1", 0);
+	CMD_ExecuteCommand("setChannel 5 42", 0);
+	SELFTEST_ASSERT_CHANNEL(1, 1);
+	SELFTEST_ASSERT_CHANNEL(5, 42);
+	SIM_ClearMQTTHistory();
+
+	// An empty payload (e.g. a retained message being cleared) must not change the channel
+	SIM_SendFakeMQTTRawChannelSet(1, "");
+	SELFTEST_ASSERT_CHANNEL(1, 1);
+	SIM_SendFakeMQTTRawChannelSet(5, "");
+	SELFTEST_ASSERT_CHANNEL(5, 42);
+
+	// A real value is still applied afterwards
+	SIM_SendFakeMQTTRawChannelSet(5, "7");
+	SELFTEST_ASSERT_CHANNEL(5, 7);
+	SIM_SendFakeMQTTRawChannelSet(1, "0");
+	SELFTEST_ASSERT_CHANNEL(1, 0);
+	SIM_SendFakeMQTTRawChannelSet(1, "toggle");
+	SELFTEST_ASSERT_CHANNEL(1, 1);
+}
+
 void Test_MQTT_Channels() {
 	SIM_ClearOBK(0);
 	SIM_ClearAndPrepareForMQTTTesting("myTestDevice", "bekens");
@@ -1016,6 +1044,7 @@ void Test_MQTT(){
 	Test_MQTT_ChannelTopicOwnership();
 #endif
 	Test_MQTT_Channels();
+	Test_MQTT_Channels_EmptyPayload();
 #if ENABLE_LED_BASIC
 	Test_MQTT_LED_CW();
 	Test_MQTT_LED_RGB();
