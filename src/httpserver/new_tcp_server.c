@@ -79,6 +79,16 @@ static bool HTTP_RequestIsWhole(const char* buf, int len)
 	return true; // no body said
 }
 
+// Whether the handler of the request in `buf` reads the body from the socket
+// itself: an upload can be larger than the free heap.
+static bool HTTP_HandlerReadsBody(const char* buf)
+{
+	return strncmp(buf, "POST /api/lfs/", 14) == 0 ||
+		strncmp(buf, "POST /api/ota", 13) == 0 ||
+		strncmp(buf, "POST /api/flash/", 16) == 0 ||
+		strncmp(buf, "POST /api/fsblock", 17) == 0;
+}
+
 static void tcp_client_thread(tcp_thread_t* arg)
 {
 	int fd = arg->fd;
@@ -102,6 +112,7 @@ static void tcp_client_thread(tcp_thread_t* arg)
 	request.receivedLenmax = INCOMING_BUFFER_SIZE - 2;
 	request.responseCode = HTTP_RESPONSE_OK;
 	request.receivedLen = 0;
+	bool isReady = false;
 	while(1)
 	{
 		int remaining = request.receivedLenmax - request.receivedLen;
@@ -112,17 +123,17 @@ static void tcp_client_thread(tcp_thread_t* arg)
 		}
 		request.receivedLen += received;
 		request.received[request.receivedLen] = 0;
-		// Their handlers read the body from the socket themselves.
 		if(strstr(request.received, "\r\n\r\n") != NULL &&
-		   (strncmp(request.received, "POST /api/lfs/", 14) == 0 ||
-		    strncmp(request.received, "POST /api/ota", 13) == 0))
+		   HTTP_HandlerReadsBody(request.received))
 		{
+			isReady = true;
 			break;
 		}
 		// A read that did not fill the buffer is not the end of the request:
 		// a body can arrive in a segment after its headers, and was lost.
 		if(HTTP_RequestIsWhole(request.received, request.receivedLen))
 		{
+			isReady = true;
 			break;
 		}
 		if(received < remaining)
@@ -151,6 +162,12 @@ static void tcp_client_thread(tcp_thread_t* arg)
 	if(request.receivedLen <= 0)
 	{
 		ADDLOG_ERROR(LOG_FEATURE_HTTP, "TCP Client is disconnected, fd: %d", fd);
+		goto exit;
+	}
+	// The connection ended or timed out, or there was no memory for the rest.
+	if(!isReady)
+	{
+		ADDLOG_ERROR(LOG_FEATURE_HTTP, "TCP Client request incomplete after %i bytes, dropped", request.receivedLen);
 		goto exit;
 	}
 
