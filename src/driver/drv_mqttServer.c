@@ -746,6 +746,7 @@ void DRV_MQTTServer_Init() {
   // cmddetail:"fn":"Cmd_MQTTServer_Pass","file":"driver/drv_mqttServer.c","requires":"MQTTSERVER",
   // cmddetail:"examples":""}
   CMD_RegisterCommand("ms_pass", Cmd_MQTTServer_Pass, NULL);
+  CMD_MarkSensitive("ms_pass");
   // cmddetail:{"name":"ms_port","args":"[PortNumber]",
   // cmddetail:"descr":"Set or get the MQTT server listen port. Setting a new
   // port closes and recreates the listener.",

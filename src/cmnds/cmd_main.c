@@ -14,6 +14,9 @@
 #include "../hal/hal_flashVars.h"
 #include "../httpserver/http_tcp_server.h"
 #include "../hal/hal_generic.h"
+#if PLATFORM_BL602 && !PLATFORM_BL_NEW
+#include "../hal/hal_uart.h"
+#endif
 
 int cmd_uartInitIndex = 0;
 
@@ -645,6 +648,7 @@ static commandResult_t CMD_Echo(const void* context, const char* cmd, const char
 
 static commandResult_t CMD_StartupCommand(const void* context, const char* cmd, const char* args, int cmdFlags) {
 	const char *cmdToSet;
+	char redacted[CMD_REDACTED_LINE_SIZE];
 
 	Tokenizer_TokenizeString(args, TOKENIZER_ALLOW_QUOTES);
 
@@ -652,7 +656,8 @@ static commandResult_t CMD_StartupCommand(const void* context, const char* cmd, 
 	// so we know arguments count in Tokenizer. 'cmd' argument is
 	// only for warning display
 	if (Tokenizer_CheckArgsCountAndPrintWarning(cmd, 1)) {
-		ADDLOG_INFO(LOG_FEATURE_CMD, "Cmd is %s",g_cfg.initCommandLine);
+		ADDLOG_INFO(LOG_FEATURE_CMD, "Cmd is %s",
+			CMD_RedactForLog(g_cfg.initCommandLine, redacted, sizeof(redacted)));
 		return CMD_RES_NOT_ENOUGH_ARGUMENTS;
 	}
 	cmdToSet = Tokenizer_GetArg(0);
@@ -739,6 +744,18 @@ static commandResult_t CMD_OpenAP(const void* context, const char* cmd, const ch
 
 	return CMD_RES_OK;
 }
+#if ENABLE_WIFI_SETUP
+static commandResult_t CMD_TryWiFi(const void* context, const char* cmd, const char* args, int cmdFlags) {
+	Tokenizer_TokenizeString(args, TOKENIZER_ALLOW_QUOTES | TOKENIZER_DONT_EXPAND);
+	if (Tokenizer_CheckArgsCountAndPrintWarning(cmd, 1)) {
+		return CMD_RES_NOT_ENOUGH_ARGUMENTS;
+	}
+	if (!Main_TryWiFi(Tokenizer_GetArg(0), Tokenizer_GetArgsCount() > 1 ? Tokenizer_GetArg(1) : "")) {
+		return CMD_RES_ERROR;
+	}
+	return CMD_RES_OK;
+}
+#endif
 static commandResult_t CMD_SafeMode(const void* context, const char* cmd, const char* args, int cmdFlags) {
 	int i;
 	int startSaveModeIn;
@@ -766,6 +783,8 @@ void CMD_UARTConsole_Init() {
 	UART_InitUART(115200, 0, false);
 	cmd_uartInitIndex = get_g_uart_init_counter();
 	UART_InitReceiveRingBuffer(512);
+#elif PLATFORM_BL602 && !PLATFORM_BL_NEW
+	HAL_UART_StartCommandConsole();
 #endif
 }
 void CMD_UARTConsole_Run() {
@@ -811,6 +830,10 @@ void CMD_RunUartCmndIfRequired() {
 			CMD_UARTConsole_Run();
 		}
 	}
+#elif PLATFORM_BL602 && !PLATFORM_BL_NEW
+	if (CFG_HasFlag(OBK_FLAG_CMD_ACCEPT_UART_COMMANDS)) {
+		HAL_UART_RunCommandConsole();
+	}
 #endif
 }
 
@@ -843,7 +866,9 @@ commandResult_t CMD_CreateAliasHelper(const char *alias, const char *ocmd) {
 	cmdMem = strdup(ocmd);
 	aliasMem = strdup(alias);
 
-	ADDLOG_INFO(LOG_FEATURE_CMD, "New alias has been set: %s runs %s", alias, ocmd);
+	char redacted[CMD_REDACTED_LINE_SIZE];
+	const char *loggable = CMD_RedactForLog(ocmd, redacted, sizeof(redacted));
+	ADDLOG_INFO(LOG_FEATURE_CMD, "New alias has been set: %s runs %s", alias, loggable);
 
 	//cmddetail:{"name":"aliasMem","args":"",
 	//cmddetail:"descr":"Internal usage only. See docs for 'alias' command.",
@@ -853,6 +878,10 @@ commandResult_t CMD_CreateAliasHelper(const char *alias, const char *ocmd) {
 	if (cmd) {
 		cmd->commandFlags |= CMD_FLAG_FREE_NAME;
 		cmd->commandFlags |= CMD_FLAG_FREE_CONTEXT;
+		// an alias's arguments are appended to a sensitive command
+		if (loggable != ocmd) {
+			cmd->commandFlags |= CMD_FLAG_SENSITIVE_ARGS;
+		}
 	}
 	return CMD_RES_OK;
 }
@@ -1184,6 +1213,17 @@ void CMD_Init_Early() {
 	//cmddetail:"fn":"CMD_OpenAP","file":"cmnds/cmd_main.c","requires":"",
 	//cmddetail:"examples":""}
 	CMD_RegisterCommand("OpenAP", CMD_OpenAP, NULL);
+#if ENABLE_WIFI_SETUP
+	//cmddetail:{"name":"TryWiFi","args":"[SSID][OptionalPassword]",
+	//cmddetail:"descr":"From the open Access Point: takes it down and tries the network; success saves it, failure reopens the Access Point after 30 seconds. Quote names with spaces.",
+	//cmddetail:"fn":"CMD_TryWiFi","file":"cmnds/cmd_main.c","requires":"",
+	//cmddetail:"examples":"TryWiFi \"Home Network\" secret"}
+	CMD_RegisterCommand("TryWiFi", CMD_TryWiFi, NULL);
+	CMD_MarkSensitive("TryWiFi");
+#endif
+#if ENABLE_NET_DIAG
+	CMD_InitNetDiag();
+#endif
 	//cmddetail:{"name":"DSEdge","args":"[edgeCode][optionalPinIndex]",
 	//cmddetail:"descr":"DeepSleep (PinDeepSleep) wake configuration command. 0 means always wake up on rising edge, 1 means on falling, 2 means if state is high, use falling edge, if low, use rising. Default is 2. Second argument is optional and allows to set per-pin DSEdge instead of setting it for all pins.",
 	//cmddetail:"fn":"CMD_DeepSleep_SetEdge","file":"cmnds/cmd_main.c","requires":"",
@@ -1374,38 +1414,85 @@ int get_cmd(const char* s, char* dest, int maxlen, int stripnum) {
 }
 
 
+// finds a command by its full name, or with a trailing index removed, like POWER1
+static command_t* CMD_FindIndexed(const char* cmd) {
+	command_t* found;
+	char nonums[32];
+
+	found = CMD_Find(cmd);
+	if (found) {
+		return found;
+	}
+	get_cmd(cmd, nonums, sizeof(nonums), 1);
+	return CMD_Find(nonums);
+}
+
+void CMD_MarkSensitive(const char* name) {
+	command_t* cmd = CMD_Find(name);
+	if (cmd) {
+		cmd->commandFlags |= CMD_FLAG_SENSITIVE_ARGS;
+	}
+}
+
+static bool CMD_IsWordEnd(char c) {
+	return c == 0 || isWhiteSpace(c) || c == ';' || c == '"';
+}
+
+const char* CMD_RedactForLog(const char* line, char* buffer, int bufferSize) {
+	const char* p = line;
+	const char* start;
+	command_t* cmd;
+	char word[32];
+	int len;
+
+	if (line == 0) {
+		return line;
+	}
+	while (*p) {
+		if (CMD_IsWordEnd(*p)) {
+			p++;
+			continue;
+		}
+		start = p;
+		while (!CMD_IsWordEnd(*p)) {
+			p++;
+		}
+		len = (int)(p - start);
+		if (len >= (int)sizeof(word)) {
+			continue;
+		}
+		memcpy(word, start, len);
+		word[len] = 0;
+		cmd = CMD_FindIndexed(word);
+		if (cmd && (cmd->commandFlags & CMD_FLAG_SENSITIVE_ARGS)) {
+			snprintf(buffer, bufferSize, "%.*s ********", (int)(p - line), line);
+			return buffer;
+		}
+	}
+	return line;
+}
+
 // execute a command from cmd and args - used below and in MQTT
 commandResult_t CMD_ExecuteCommandArgs(const char* cmd, const char* args, int cmdFlags) {
 	command_t* newCmd;
-	//int len;
 
-	// look for complete commmand
-	newCmd = CMD_Find(cmd);
+	newCmd = CMD_FindIndexed(cmd);
 	if (!newCmd) {
-		// not found, so...
-		char nonums[32];
-		// get the complete string up to numbers.
-		//len =
-		get_cmd(cmd, nonums, 32, 1);
-		newCmd = CMD_Find(nonums);
-		if (!newCmd) {
+		char redacted[CMD_REDACTED_LINE_SIZE];
 #if ENABLE_OBK_BERRY
-			static int g_guard = 0;
-			if (g_guard == 0) {
-				g_guard = 1;
-				int c_run = CMD_Berry_RunEventHandlers_Str(CMD_EVENT_ON_CMD, cmd, args);
-				g_guard = 0;
-				if (c_run > 0) {
-					return CMD_RES_OK;
-				}
+		static int g_guard = 0;
+		if (g_guard == 0) {
+			g_guard = 1;
+			int c_run = CMD_Berry_RunEventHandlers_Str(CMD_EVENT_ON_CMD, cmd, args);
+			g_guard = 0;
+			if (c_run > 0) {
+				return CMD_RES_OK;
 			}
-#endif
-			// if still not found, then error
-			ADDLOG_ERROR(LOG_FEATURE_CMD, "cmd %s NOT found (args %s)", cmd, args);
-			return CMD_RES_UNKNOWN_COMMAND;
 		}
-	}
-	else {
+#endif
+		ADDLOG_ERROR(LOG_FEATURE_CMD, "cmd %s NOT found (args %s)", cmd,
+			CMD_RedactForLog(args, redacted, sizeof(redacted)));
+		return CMD_RES_UNKNOWN_COMMAND;
 	}
 
 	if (newCmd->handler) {
@@ -1423,6 +1510,7 @@ commandResult_t CMD_ExecuteCommand(const char* s, int cmdFlags) {
 	const char* args;
 
 	char copy[128];
+	char redacted[CMD_REDACTED_LINE_SIZE];
 	int len;
 	//const char *org;
 
@@ -1437,7 +1525,7 @@ commandResult_t CMD_ExecuteCommand(const char* s, int cmdFlags) {
 		return CMD_RES_EMPTY_STRING;
 	}
 	if ((cmdFlags & COMMAND_FLAG_SOURCE_TCP) == 0) {
-		ADDLOG_DEBUG(LOG_FEATURE_CMD, "cmd [%s]", s);
+		ADDLOG_DEBUG(LOG_FEATURE_CMD, "cmd [%s]", CMD_RedactForLog(s, redacted, sizeof(redacted)));
 	}
 	//org = s;
 

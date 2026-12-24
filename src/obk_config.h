@@ -15,6 +15,7 @@
 #define OBK_VARIANT_BTPROXY						8
 #define OBK_VARIANT_XR806_DCDC					9
 #define OBK_VARIANT_XIAOMI_COMPACT4				10
+#define OBK_VARIANT_MIOT_FAN					11
 #define OBK_VARIANT_ESP2M						1
 #define OBK_VARIANT_ESP4M						2
 #define OBK_VARIANT_ESP2M_BERRY					3
@@ -146,6 +147,10 @@
 
 #elif WINDOWS
 
+#define ENABLE_DRIVER_MIOT					1
+#define ENABLE_WIFI_SETUP					1
+#define ENABLE_DEVICE_INFO					1
+
 #if LINUX
 
 #else
@@ -228,6 +233,27 @@
 
 #elif PLATFORM_BL602
 
+#define ENABLE_DRIVER_MIOT					1
+#define ENABLE_DEVICE_INFO					1
+
+// builds on the classic SDK's wifi_mgmr calls and status codes
+#if !PLATFORM_BL_NEW
+#define ENABLE_WIFI_SETUP					1
+#endif
+
+// measured only with the classic SDK's lwIP and http_tcp_server.c
+#if !PLATFORM_BL_NEW
+// send HTTP output in reply-buffer chunks
+// instead of one send() per fragment
+#define ENABLE_HTTP_BATCHING				1
+#endif
+
+// reads the classic SDK's lwIP statistics
+// and hooks into http_tcp_server.c
+#if !PLATFORM_BL_NEW
+#define ENABLE_NET_DIAG						1
+#endif
+
 // #define ENABLE_SEND_POSTANDGET				1
 #define ENABLE_HA_DISCOVERY 					1
 #define ENABLE_MQTT								1
@@ -278,6 +304,30 @@
 // allow testing, remove before merging
 //#define ENABLE_DRIVER_DCF77					1
 #define ENABLE_DRIVER_IR_PROXY					1
+
+// A MIoT fan's module only talks to the fan MCU: no metering, lights,
+// sensors, IR, or emulating other smart-home devices
+#if (OBK_VARIANT == OBK_VARIANT_MIOT_FAN)
+#undef ENABLE_TASMOTADEVICEGROUPS
+#undef ENABLE_CALENDAR_EVENTS
+#undef ENABLE_DRIVER_LED
+#undef ENABLE_DRIVER_BL0937
+#undef ENABLE_DRIVER_BL0942
+#undef ENABLE_DRIVER_CSE7766
+#undef ENABLE_DRIVER_WEMO
+#undef ENABLE_DRIVER_DHT
+#undef ENABLE_DRIVER_BRIDGE
+#undef ENABLE_DRIVER_DDP
+#undef ENABLE_DRIVER_SSDP
+#undef ENABLE_DRIVER_CHT83XX
+#undef ENABLE_DRIVER_DS1820
+#undef ENABLE_DRIVER_MDNS
+#undef ENABLE_DRIVER_SM16703P
+#undef ENABLE_DRIVER_PIXELANIM
+#undef ENABLE_DRIVER_IRREMOTEESP
+#undef ENABLE_DRIVER_TINYIR_NEC
+#undef ENABLE_DRIVER_IR_PROXY
+#endif
 
 #elif PLATFORM_BEKEN
 

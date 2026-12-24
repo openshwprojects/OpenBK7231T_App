@@ -11,6 +11,10 @@
 #include "../hal/hal_wifi.h"
 #include "../base64/base64.h"
 #include "http_basic_auth.h"
+#include "http_wifisetup.h"
+#if ENABLE_NET_DIAG
+#include "../cmnds/cmd_public.h"
+#endif
 
 // define the feature ADDLOGF_XXX will use
 #define LOG_FEATURE LOG_FEATURE_HTTP
@@ -483,7 +487,11 @@ int http_getRawArg(const char *base, const char *name, char *o, int maxSize)
 		const char *at = http_checkArg(base, name);
 		if (at)
 		{
-			at++;
+			// a last field without '=' stops http_checkArg on the terminator
+			if (*at == '=')
+			{
+				at++;
+			}
 			return http_copyCarg(at, o, maxSize);
 		}
 		while (*base != '&')
@@ -667,13 +675,25 @@ void setupAllWB2SPinsAsButtons()
 	PIN_SetPinChannelForPinIndex(27, 1);
 }
 
+static void HTTP_Send(http_request_t *request, const char *data, int len)
+{
+#if ENABLE_NET_DIAG
+	int sent = send(request->fd, data, len, 0);
+	if (len > 0) {
+		NetDiag_CountSend(request->fd, sent);
+	}
+#else
+	send(request->fd, data, len, 0);
+#endif
+}
+
 // add some more output safely, sending if necessary.
 // call with str == NULL to force send. - can be binary.
 // supply length
 int postany(http_request_t *request, const char *str, int len)
 {
-#if PLATFORM_BL602 || PLATFORM_BEKEN_NEW || PLATFORM_RTL8720D
-	send(request->fd, str, len, 0);
+#if (PLATFORM_BL602 && !ENABLE_HTTP_BATCHING) || PLATFORM_BEKEN_NEW || PLATFORM_RTL8720D
+	HTTP_Send(request, str, len);
 	return 0;
 #else
 	int currentlen;
@@ -683,15 +703,15 @@ int postany(http_request_t *request, const char *str, int len)
 
 	if (NULL == str)
 	{
-		// fd will be NULL for unit tests where HTTP packet is faked locally
-		if (request->fd == 0)
+		// lwIP numbers sockets from 0, so fd 0 can be a real client
+		if (request->inProcess)
 		{
 			return request->replylen;
 		}
 		if (request->replylen > 0)
 		{
 			// ADDLOG_ERROR(LOG_FEATURE_HTTP, "postany: send %i", request->replylen);
-			send(request->fd, request->reply, request->replylen, 0);
+			HTTP_Send(request, request->reply, request->replylen);
 		}
 		request->reply[0] = 0;
 		request->replylen = 0;
@@ -702,7 +722,7 @@ int postany(http_request_t *request, const char *str, int len)
 	if (currentlen + addlen >= request->replymaxlen)
 	{
 		// ADDLOG_ERROR(LOG_FEATURE_HTTP, "postany: send %i", request->replylen);
-		send(request->fd, request->reply, request->replylen, 0);
+		HTTP_Send(request, request->reply, request->replylen);
 		request->reply[0] = 0;
 		request->replylen = 0;
 		currentlen = 0;
@@ -712,11 +732,11 @@ int postany(http_request_t *request, const char *str, int len)
 		if (request->replylen > 0)
 		{
 			// ADDLOG_ERROR(LOG_FEATURE_HTTP, "postany: send %i", request->replylen);
-			send(request->fd, request->reply, request->replylen, 0);
+			HTTP_Send(request, request->reply, request->replylen);
 			request->replylen = 0;
 		}
 		// ADDLOG_ERROR(LOG_FEATURE_HTTP, "postany: send %i", (request->replymaxlen - 1));
-		send(request->fd, str, (request->replymaxlen - 1), 0);
+		HTTP_Send(request, str, (request->replymaxlen - 1));
 		addlen -= (request->replymaxlen - 1);
 		str += (request->replymaxlen - 1);
 
@@ -908,6 +928,13 @@ int HTTP_ProcessPacket(http_request_t *request)
 	return 0;
 #elif 0
 	return http_fn_empty_url(request);
+#endif
+
+#if ENABLE_WIFI_SETUP
+	if (WiFiSetupPage_RedirectCaptive(request))
+	{
+		return 0;
+	}
 #endif
 
 #if ENABLE_DRIVER_HUE

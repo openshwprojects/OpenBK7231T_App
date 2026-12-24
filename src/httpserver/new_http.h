@@ -24,6 +24,7 @@ extern const char* htmlPinRoleNames[];
 extern const char* g_build_str;
 
 extern const char htmlHeadStyle[];
+extern const char htmlBodyEnd[];
 extern const char pageScript[];
 extern const char ha_discovery_script[];
 
@@ -56,6 +57,9 @@ typedef struct http_request_tag {
 	int replylen;
 	int replymaxlen;
 	int fd;
+	// faked in-process, as by selftests: the final reply
+	// stays in the buffer instead of going to fd
+	int inProcess;
 
 	// user variables used to build JSON data
 	int userCounter;

@@ -58,6 +58,7 @@ const char *Helper_GetPastHTTPHeader(const char *s) {
 
 static char outbuf[65536];
 static char buffer[65536];
+static int bufferLength;
 static const char *replyAt;
 //static jsmntok_t tokens[256]; /* We expect no more than qq JSON tokens */
 
@@ -69,11 +70,12 @@ void Test_FakeHTTPClientPacket_Generic() {
 
 
 	iResult = strlen(buffer);
+	bufferLength = iResult;
 
 	memset(&request, 0, sizeof(request));
 
 
-	request.fd = 0;
+	request.inProcess = 1;
 	request.received = buffer;
 	request.receivedLen = iResult;
 	outbuf[0] = '\0';
@@ -99,6 +101,24 @@ void Test_FakeHTTPClientPacket_GET(const char *tg) {
 	//va_end(argList);
 
 	sprintf(buffer, http_get_template1, tg);
+	Test_FakeHTTPClientPacket_Generic();
+}
+const char *Test_GetLastHTTPResponse() {
+	return outbuf;
+}
+// Searches all bytes received: parsing writes NULs into the request.
+bool Test_LastHTTPRequestContains(const char *text) {
+	size_t i, length = strlen(text);
+
+	for (i = 0; i + length <= (size_t)bufferLength; i++) {
+		if (!memcmp(buffer + i, text, length)) {
+			return true;
+		}
+	}
+	return false;
+}
+void Test_FakeHTTPClientPacket_GET_Host(const char *tg, const char *host) {
+	sprintf(buffer, "GET /%s HTTP/1.1\r\nHost: %s\r\nAccept: */*\r\n\r\n", tg, host);
 	Test_FakeHTTPClientPacket_Generic();
 }
 void Test_FakeHTTPClientPacket_POST(const char *tg, const char *data) {

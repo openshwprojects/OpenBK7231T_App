@@ -17,6 +17,7 @@
 #include "../devicegroups/deviceGroups_public.h"
 #include "../mqtt/new_mqtt.h"
 #include "hass.h"
+#include "http_wifisetup.h"
 #include "../cJSON/cJSON.h"
 #include <time.h>
 #include "../driver/drv_ntp.h"
@@ -107,6 +108,11 @@ unsigned char hexbyte(const char* hex) {
 }
 
 int http_fn_empty_url(http_request_t* request) {
+#if ENABLE_WIFI_SETUP
+	if (WiFiSetupPage_RedirectUnconfigured(request)) {
+		return 0;
+	}
+#endif
 	poststr(request, "HTTP/1.1 302 OK\nLocation: /index\nConnection: close\n\n");
 	poststr(request, NULL);
 	return 0;
@@ -1292,7 +1298,7 @@ int http_fn_cfg_mqtt(http_request_t* request) {
 	add_label_text_field(request, "Group Topic (Secondary Topic to only receive cmnds)", "group", CFG_GetMQTTGroupTopic(), "<br>");
 	add_label_text_field(request, "User", "user", CFG_GetMQTTUserName(), "<br>");
 	add_label_password_field(request, "Password", "password", CFG_GetMQTTPass(), "<br>");
-	poststr(request, "<span style=\"float:right;\"><input type=\"checkbox\" onclick=\"e=getElement('password');if(this.checked){e.type='text'}else e.type='password'\" > enable clear text password</span><br>");
+	poststr(request, "<label style=\"float:right;\"><input type=\"checkbox\" onclick=\"e=getElement('password');if(this.checked){e.type='text'}else e.type='password'\" > enable clear text password</label><br>");
 
 	poststr(request, "<br><input type=\"submit\" value=\"Submit\" onclick=\"return confirm('Are you sure? Please check MQTT data twice?')\"></form> ");
 	poststr(request, htmlFooterReturnToCfgOrMainPage);
@@ -1811,14 +1817,14 @@ int http_fn_cfg_wifi(http_request_t* request) {
 </form>");
 	poststr_h2(request, "Use this to connect to your WiFi");
 	add_label_text_field(request, "SSID", "ssid", CFG_GetWiFiSSID(), "<form action=\"/cfg_wifi_set\">");
-	add_label_password_field(request, "", "pass", CFG_GetWiFiPass(), "<br>Password<span  style=\"float:right;\"><input type=\"checkbox\" onclick=\"e=getElement('pass');if(this.checked){e.type='text'}else e.type='password'\" > enable clear text password</span>");
+	add_label_password_field(request, "", "pass", CFG_GetWiFiPass(), "<br>Password<label style=\"float:right;\"><input type=\"checkbox\" onclick=\"e=getElement('pass');if(this.checked){e.type='text'}else e.type='password'\" > enable clear text password</label>");
 	poststr_h2(request, "Alternate WiFi (used when first one is not responding)");
 	poststr(request, "Note: It is possible to retain used SSID using command setStartupSSIDChannel in early.bat");
 #ifndef PLATFORM_BEKEN
 	poststr_h2(request, "SSID2 only on Beken Platform (BK7231T, BK7231N)");
 #endif
 	add_label_text_field(request, "SSID2", "ssid2", CFG_GetWiFiSSID2(), "");
-	add_label_password_field(request, "", "pass2", CFG_GetWiFiPass2(), "<br>Password2<span  style=\"float:right;\"><input type=\"checkbox\" onclick=\"e=getElement('pass2');if(this.checked){e.type='text'}else e.type='password'\" > enable clear text password</span>");
+	add_label_password_field(request, "", "pass2", CFG_GetWiFiPass2(), "<br>Password2<label style=\"float:right;\"><input type=\"checkbox\" onclick=\"e=getElement('pass2');if(this.checked){e.type='text'}else e.type='password'\" > enable clear text password</label>");
 #if ALLOW_WEB_PASSWORD
 	int web_password_enabled = strcmp(CFG_GetWebPassword(), "") == 0 ? 0 : 1;
 	poststr_h2(request, "Web Authentication");
@@ -2181,8 +2187,7 @@ void doHomeAssistantDiscovery(const char* topic, http_request_t* request) {
 	struct cJSON_Hooks hooks;
 	bool discoveryQueued = false;
 	int type;
-	// warning - this is 32 bit
-	int flagsChannelPublished;
+	uint64_t flagsChannelPublished;
 	int ch;
 	int dimmer, toggle, brightness_scale = 0;
 
@@ -2191,7 +2196,7 @@ void doHomeAssistantDiscovery(const char* topic, http_request_t* request) {
 
 	for (i = 0; i < CHANNEL_MAX; i++) {
 		if (CHANNEL_HasNeverPublishFlag(i)) {
-			BIT_SET(flagsChannelPublished, i);
+			BIT64_SET(flagsChannelPublished, i);
 			excludedCount++;
 		}
 	}
@@ -2236,12 +2241,12 @@ void doHomeAssistantDiscovery(const char* topic, http_request_t* request) {
 			dimmer = -1;
 			for (i = 0; i < CHANNEL_MAX; i++) {
 				type = g_cfg.pins.channelTypes[i];
-				if (BIT_CHECK(flagsChannelPublished, i)) {
+				if (BIT64_CHECK(flagsChannelPublished, i)) {
 					continue;
 				}
 #if ENABLE_DRIVER_XIAOMI_COMPACT4
 				if (XiaomiCompact4_ShouldSkipGenericHassDiscovery(i)) {
-					BIT_SET(flagsChannelPublished, i);
+					BIT64_SET(flagsChannelPublished, i);
 					continue;
 				}
 #endif
@@ -2265,12 +2270,12 @@ void doHomeAssistantDiscovery(const char* topic, http_request_t* request) {
 			toggle = -1;
 			for (i = 0; i < CHANNEL_MAX; i++) {
 				type = g_cfg.pins.channelTypes[i];
-				if (BIT_CHECK(flagsChannelPublished, i)) {
+				if (BIT64_CHECK(flagsChannelPublished, i)) {
 					continue;
 				}
 #if ENABLE_DRIVER_XIAOMI_COMPACT4
 				if (XiaomiCompact4_ShouldSkipGenericHassDiscovery(i)) {
-					BIT_SET(flagsChannelPublished, i);
+					BIT64_SET(flagsChannelPublished, i);
 					continue;
 				}
 #endif
@@ -2294,14 +2299,14 @@ void doHomeAssistantDiscovery(const char* topic, http_request_t* request) {
 			// it as a switch instead, which is the same dead channel wearing a
 			// different hat.
 			if (TuyaMCU_HasLED()) {
-				BIT_SET(flagsChannelPublished, toggle);
-				BIT_SET(flagsChannelPublished, dimmer);
+				BIT64_SET(flagsChannelPublished, toggle);
+				BIT64_SET(flagsChannelPublished, dimmer);
 				break;
 			}
 #endif
 
-			BIT_SET(flagsChannelPublished, toggle);
-			BIT_SET(flagsChannelPublished, dimmer);
+			BIT64_SET(flagsChannelPublished, toggle);
+			BIT64_SET(flagsChannelPublished, dimmer);
 			dev_info = hass_init_light_singleColor_onChannels(toggle, dimmer, brightness_scale);
 			MQTT_QueuePublish(topic, dev_info->channel, hass_build_discovery_json(dev_info), OBK_PUBLISH_FLAG_RETAIN);
 			hass_free_device_info(dev_info);
@@ -2407,15 +2412,13 @@ void doHomeAssistantDiscovery(const char* topic, http_request_t* request) {
 	for (i = 0; i < PLATFORM_GPIO_MAX; i++) {
 		if (IS_PIN_DHT_ROLE(g_cfg.pins.roles[i]) || IS_PIN_TEMP_HUM_SENSOR_ROLE(g_cfg.pins.roles[i])) {
 			ch = PIN_GetPinChannelForPinIndex(i);
-			// TODO: flags are 32 bit and there are 64 max channels
-			BIT_SET(flagsChannelPublished, ch);
+			BIT64_SET(flagsChannelPublished, ch);
 			dev_info = hass_init_sensor_device_info(TEMPERATURE_SENSOR, ch, 2, 1, 1);
 			MQTT_QueuePublish(topic, dev_info->channel, hass_build_discovery_json(dev_info), OBK_PUBLISH_FLAG_RETAIN);
 			hass_free_device_info(dev_info);
 
 			ch = PIN_GetPinChannel2ForPinIndex(i);
-			// TODO: flags are 32 bit and there are 64 max channels
-			BIT_SET(flagsChannelPublished, ch);
+			BIT64_SET(flagsChannelPublished, ch);
 			dev_info = hass_init_sensor_device_info(HUMIDITY_SENSOR, ch, -1, -1, 1);
 			MQTT_QueuePublish(topic, dev_info->channel, hass_build_discovery_json(dev_info), OBK_PUBLISH_FLAG_RETAIN);
 			hass_free_device_info(dev_info);
@@ -2424,15 +2427,13 @@ void doHomeAssistantDiscovery(const char* topic, http_request_t* request) {
 		}
 		else if (IS_PIN_AIR_SENSOR_ROLE(g_cfg.pins.roles[i])) {
 			ch = PIN_GetPinChannelForPinIndex(i);
-			// TODO: flags are 32 bit and there are 64 max channels
-			BIT_SET(flagsChannelPublished, ch);
+			BIT64_SET(flagsChannelPublished, ch);
 			dev_info = hass_init_sensor_device_info(CO2_SENSOR, ch, -1, -1, 1);
 			MQTT_QueuePublish(topic, dev_info->channel, hass_build_discovery_json(dev_info), OBK_PUBLISH_FLAG_RETAIN);
 			hass_free_device_info(dev_info);
 
 			ch = PIN_GetPinChannel2ForPinIndex(i);
-			// TODO: flags are 32 bit and there are 64 max channels
-			BIT_SET(flagsChannelPublished, ch);
+			BIT64_SET(flagsChannelPublished, ch);
 			dev_info = hass_init_sensor_device_info(TVOC_SENSOR, ch, -1, -1, 1);
 			MQTT_QueuePublish(topic, dev_info->channel, hass_build_discovery_json(dev_info), OBK_PUBLISH_FLAG_RETAIN);
 			hass_free_device_info(dev_info);
@@ -2450,13 +2451,12 @@ void doHomeAssistantDiscovery(const char* topic, http_request_t* request) {
 #if ENABLE_ADVANCED_CHANNELTYPES_DISCOVERY
 	for (i = 0; i < CHANNEL_MAX; i++) {
 		type = g_cfg.pins.channelTypes[i];
-		// TODO: flags are 32 bit and there are 64 max channels
-		if (BIT_CHECK(flagsChannelPublished, i)) {
+		if (BIT64_CHECK(flagsChannelPublished, i)) {
 			continue;
 		}
 #if ENABLE_DRIVER_XIAOMI_COMPACT4
 		if (XiaomiCompact4_ShouldSkipGenericHassDiscovery(i)) {
-			BIT_SET(flagsChannelPublished, i);
+			BIT64_SET(flagsChannelPublished, i);
 			continue;
 		}
 #endif
@@ -2714,7 +2714,7 @@ void doHomeAssistantDiscovery(const char* topic, http_request_t* request) {
 			MQTT_QueuePublish(topic, dev_info->channel, hass_build_discovery_json(dev_info), OBK_PUBLISH_FLAG_RETAIN);
 			hass_free_device_info(dev_info);
 
-			BIT_SET(flagsChannelPublished, i);
+			BIT64_SET(flagsChannelPublished, i);
 			discoveryQueued = true;
 		}
 	}
@@ -2723,13 +2723,12 @@ void doHomeAssistantDiscovery(const char* topic, http_request_t* request) {
 	//if (relayCount > 0) {
 	for (i = 0; i < CHANNEL_MAX; i++) {
 		// if already included by light, skip
-		if (BIT_CHECK(flagsChannelPublished, i)) {
+		if (BIT64_CHECK(flagsChannelPublished, i)) {
 			continue;
 		}
 		bool bToggleInv = g_cfg.pins.channelTypes[i] == ChType_Toggle_Inv;
 		if (h_isChannelRelay(i) || g_cfg.pins.channelTypes[i] == ChType_Toggle || bToggleInv) {
-			// TODO: flags are 32 bit and there are 64 max channels
-			BIT_SET(flagsChannelPublished, i);
+			BIT64_SET(flagsChannelPublished, i);
 			if (CFG_HasFlag(OBK_FLAG_MQTT_HASS_ADD_RELAYS_AS_LIGHTS)) {
 				dev_info = hass_init_relay_device_info(i, LIGHT_ON_OFF, bToggleInv);
 			}
@@ -2746,11 +2745,10 @@ void doHomeAssistantDiscovery(const char* topic, http_request_t* request) {
 	if (dInputCount > 0) {
 		for (i = 0; i < CHANNEL_MAX; i++) {
 			if (h_isChannelDigitalInput(i)) {
-				if (BIT_CHECK(flagsChannelPublished, i)) {
+				if (BIT64_CHECK(flagsChannelPublished, i)) {
 					continue;
 				}
-				// TODO: flags are 32 bit and there are 64 max channels
-				BIT_SET(flagsChannelPublished, i);
+				BIT64_SET(flagsChannelPublished, i);
 				dev_info = hass_init_binary_sensor_device_info(i, false);
 				MQTT_QueuePublish(topic, dev_info->channel, hass_build_discovery_json(dev_info), OBK_PUBLISH_FLAG_RETAIN);
 				hass_free_device_info(dev_info);
