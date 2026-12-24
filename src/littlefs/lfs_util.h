@@ -44,6 +44,13 @@
 
 #if PLATFORM_BEKEN
 #include "mem_pub.h"
+#elif PLATFORM_BK7236
+#ifndef os_malloc
+extern void *os_malloc(size_t size);
+#endif
+#ifndef os_free
+extern void os_free(void *ptr);
+#endif
 #elif PLATFORM_BL_NEW
 #include "mm.h"
 #define os_malloc(x) kmalloc(x, MM_FLAG_ALIGN_32BYTE);

@@ -480,8 +480,13 @@ int httpclient_recv(httpclient_t *client, char *buf, int min_len, int max_len, i
     if (ret > 0) {
         *p_read_len = ret;
     } else if (ret == 0) {
+#if PLATFORM_BK7236
+        ADDLOG_ERROR(LOG_FEATURE_HTTP_CLIENT, "HTTP response timed out.");
+        return ERROR_HTTP_CONN;
+#else
         //timeout
         return 0;
+#endif
     } else if (-1 == ret) {
         ADDLOG_INFO(LOG_FEATURE_HTTP_CLIENT, "Connection closed.");
         return ERROR_HTTP_CONN;

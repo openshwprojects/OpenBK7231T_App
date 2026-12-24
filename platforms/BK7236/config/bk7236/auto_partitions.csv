@@ -4,8 +4,11 @@ FLASH_CAPACITY=4M
 #Name,Offset,Size,Type,Read,Write
 primary_bootloader,,68k,code,TRUE,FALSE
 primary_cpu0_app,,2244k,code,TRUE,FALSE
-ota,,1556K,data,TRUE,TRUE
-easyflash,,8K,data,TRUE,TRUE
-usr_config,,212K,data,TRUE,TRUE
+obk_lfs,0x275000,64K,data,TRUE,TRUE
+ota,0x285000,1288K,data,TRUE,TRUE
+ota_manager,0x3C7000,8K,data,TRUE,TRUE
+usr_config,0x3C9000,188K,data,TRUE,FALSE
+obk_config,0x3F8000,8K,data,TRUE,TRUE
+easyflash,0x3FA000,8K,data,TRUE,TRUE
 sys_rf,0x3FE000,4K,data,TRUE,TRUE
 sys_net,0x3FF000,4K,data,TRUE,TRUE
