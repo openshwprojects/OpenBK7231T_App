@@ -139,7 +139,8 @@ static int http_tasmota_json_power(void* request, jsonCb_t printer) {
 			printer(request, "\"Channel\":[%i,%i,%i],", (int)channels[0], (int)channels[1], (int)channels[2]);
 
 		}
-		if (LED_IsLedDriverChipRunning() || numPWMs == 5 || numPWMs == 2) {
+		if (LED_IsLedDriverChipRunning() || numPWMs == 5 || numPWMs == 2
+			|| (numPWMs == 4 && CFG_HasFlag(OBK_FLAG_LED_EMULATE_COOL_WITH_RGB))) {
 			http_tasmota_json_CT(request, printer);
 			printer(request, ",");
 		}
