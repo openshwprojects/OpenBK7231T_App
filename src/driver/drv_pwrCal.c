@@ -12,9 +12,9 @@ static float voltage_cal = 1;
 static float current_cal = 1;
 static float power_cal = 1;
 
-static int latest_raw_voltage;
+static float latest_raw_voltage;
 static float latest_raw_current;
-static int latest_raw_power;
+static float latest_raw_power;
 
 //#define PWRCAL_DEBUG
 
@@ -38,12 +38,13 @@ static commandResult_t Calibrate(const char *cmd, const char *args, float raw,
 	}
 
 
-    *cal = (cal_type == PWR_CAL_MULTIPLY ? real / raw : raw / real);
-    if (isnan(*cal) || ((*cal) > -VERY_SMALL_VAL && (*cal) < VERY_SMALL_VAL))
+    float candidate = (cal_type == PWR_CAL_MULTIPLY ? real / raw : raw / real);
+    if (!isfinite(candidate) || (candidate > -VERY_SMALL_VAL && candidate < VERY_SMALL_VAL))
     {
-        ADDLOG_ERROR(LOG_FEATURE_ENERGYMETER, "Calibration incorrect - value is zero");
+        ADDLOG_ERROR(LOG_FEATURE_ENERGYMETER, "Calibration incorrect - invalid coefficient");
         return CMD_RES_ERROR;
     }
+    *cal = candidate;
     CFG_SetPowerMeasurementCalibrationFloat(cfg_index, *cal);
 
 #ifdef PWRCAL_DEBUG
@@ -102,15 +103,35 @@ void PwrCal_Init(pwr_cal_type_t type, float default_voltage_cal,
     CMD_RegisterCommand("PowerSet", CalibratePower, NULL);
 }
 
-void PwrCal_Scale(int raw_voltage, float raw_current, int raw_power,
-                  float *real_voltage, float *real_current, float *real_power) {
+static void ScaleVoltageCurrent(float raw_voltage, float raw_current,
+                                float *real_voltage, float *real_current) {
     latest_raw_voltage = raw_voltage;
     latest_raw_current = raw_current;
-    latest_raw_power = raw_power;
-
     *real_voltage = Scale(raw_voltage, voltage_cal);
     *real_current = Scale(raw_current, current_cal);
+}
+
+void PwrCal_Scale(int raw_voltage, float raw_current, int raw_power,
+                  float *real_voltage, float *real_current, float *real_power) {
+    ScaleVoltageCurrent(raw_voltage, raw_current, real_voltage, real_current);
+    latest_raw_power = raw_power;
     *real_power = Scale(raw_power, power_cal);
+}
+
+void PwrCal_ResetSamples(void) {
+    latest_raw_voltage = 0.0f;
+    latest_raw_current = 0.0f;
+    latest_raw_power = 0.0f;
+}
+
+void PwrCal_ScalePulses(float voltageHz, float currentHz, float powerPulses,
+                        float ticksPerSecond, float ticks,
+                        float *voltage, float *current, float *power) {
+    ScaleVoltageCurrent(voltageHz, currentHz, voltage, current);
+    latest_raw_power = powerPulses * ticksPerSecond / ticks;
+    // Keep the original operation order. Rounding Hz first can put a
+    // calibrated reading exactly at PowerMax one float above the limit.
+    *power = Scale(powerPulses, power_cal) * ticksPerSecond / ticks;
 }
 
 float PwrCal_ScalePowerOnly(int raw_power) {
