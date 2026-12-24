@@ -46,6 +46,7 @@ typedef struct {
 
 static bl0937_sample_t previous;
 static portTickType cf1Start;
+static bool pinsReady;
 static bool haveStart;
 static bool haveCF1Start;
 
@@ -105,47 +106,95 @@ commandResult_t BL0937_PowerMax(const void* context, const char* cmd, const char
 
 void BL0937_Shutdown_Pins()
 {
-	HAL_DetachInterrupt(GPIO_HLW_CF);
-	HAL_DetachInterrupt(GPIO_HLW_CF1);
+	if (pinsReady)
+	{
+		HAL_DetachInterrupt(GPIO_HLW_CF);
+		HAL_DetachInterrupt(GPIO_HLW_CF1);
+		pinsReady = false;
+	}
+}
+
+// Return true when we can sample the existing CF interval.
+static bool BL0937_UpdatePins(void)
+{
+	int cf = PIN_FindPinIndexForRole(IOR_BL0937_CF, GPIO_HLW_CF);
+	int cf1 = PIN_FindPinIndexForRole(IOR_BL0937_CF1, GPIO_HLW_CF1);
+	int sel = PIN_FindPinIndexForRole(IOR_BL0937_SEL_n, -1);
+	bool invert = sel != -1;
+	if (!invert)
+		sel = PIN_FindPinIndexForRole(IOR_BL0937_SEL, -1);
+	if (sel == -1)
+	{
+		sel = GPIO_HLW_SEL;
+		invert = g_invertSEL;
+	}
+
+	// During a multi-step edit a fallback pin may still have another role.
+	// Wait for a valid map before touching any interrupt or cached index.
+	if (cf == cf1 || cf == sel || cf1 == sel ||
+		cf >= PLATFORM_GPIO_MAX || cf1 >= PLATFORM_GPIO_MAX || sel >= PLATFORM_GPIO_MAX)
+		return false;
+
+	bool setupCF = !pinsReady || cf != GPIO_HLW_CF;
+	bool setupCF1 = !pinsReady || cf1 != GPIO_HLW_CF1;
+	bool setupSEL = !pinsReady || sel != GPIO_HLW_SEL || invert != g_invertSEL;
+	if (!setupCF && !setupCF1 && !setupSEL)
+		return true;
+
+	// Detach the old inputs before setting up any new roles (pin swaps).
+	if (pinsReady)
+	{
+		if (setupCF)
+			HAL_DetachInterrupt(GPIO_HLW_CF);
+		if (setupCF1)
+			HAL_DetachInterrupt(GPIO_HLW_CF1);
+	}
+	GPIO_HLW_CF = cf;
+	GPIO_HLW_CF1 = cf1;
+	GPIO_HLW_SEL = sel;
+	g_invertSEL = invert;
+
+	if (setupSEL)
+	{
+		HAL_PIN_Setup_Output(GPIO_HLW_SEL);
+		HAL_PIN_SetOutputValue(GPIO_HLW_SEL, g_sel);
+	}
+	if (setupCF)
+	{
+		HAL_PIN_Setup_Input_Pullup(GPIO_HLW_CF);
+		HAL_AttachInterrupt(GPIO_HLW_CF, INTERRUPT_FALLING, HlwCfInterrupt);
+	}
+	if (setupCF1)
+	{
+		HAL_PIN_Setup_Input_Pullup(GPIO_HLW_CF1);
+		HAL_AttachInterrupt(GPIO_HLW_CF1, INTERRUPT_FALLING, HlwCf1Interrupt);
+	}
+
+	BL0937_PMAX = CFG_GetPowerMeasurementCalibrationFloat(CFG_OBK_POWER_MAX, BL0937_PMAX);
+	res_v = res_c = 0;
+	voltageTicks = currentTicks = 0;
+	PwrCal_ResetSamples();
+	// With CF still running, Acquire will close its window and start
+	// CF1 from a fresh snapshot after the change.
+	haveCF1Start = false;
+	if (setupCF)
+	{
+		res_p = 0;
+		last_p = 0.0f;
+		haveStart = BL0937_Snapshot(&previous);
+		haveCF1Start = haveStart;
+		cf1Start = previous.tick;
+	}
+	if (pinsReady)
+		addLogAdv(LOG_INFO, LOG_FEATURE_ENERGYMETER, "BL0937 pin change");
+	pinsReady = true;
+	return !setupCF;
 }
 
 void BL0937_Init_Pins()
 {
-	int tmp;
-
-	// if not found, this will return the already set value
-	tmp = PIN_FindPinIndexForRole(IOR_BL0937_SEL_n, -1);
-	if(tmp != -1)
-	{
-		g_invertSEL = true;
-		GPIO_HLW_SEL = tmp;
-	}
-	else
-	{
-		g_invertSEL = false;
-		GPIO_HLW_SEL = PIN_FindPinIndexForRole(IOR_BL0937_SEL, GPIO_HLW_SEL);
-	}
-	GPIO_HLW_CF = PIN_FindPinIndexForRole(IOR_BL0937_CF, GPIO_HLW_CF);
-	GPIO_HLW_CF1 = PIN_FindPinIndexForRole(IOR_BL0937_CF1, GPIO_HLW_CF1);
-
-	BL0937_PMAX = CFG_GetPowerMeasurementCalibrationFloat(CFG_OBK_POWER_MAX, BL0937_PMAX);
-
-	HAL_PIN_Setup_Output(GPIO_HLW_SEL);
-	HAL_PIN_SetOutputValue(GPIO_HLW_SEL, g_sel);
-
-	HAL_PIN_Setup_Input_Pullup(GPIO_HLW_CF1);
-	HAL_PIN_Setup_Input_Pullup(GPIO_HLW_CF);
-
-	HAL_AttachInterrupt(GPIO_HLW_CF, INTERRUPT_FALLING, HlwCfInterrupt);
-	HAL_AttachInterrupt(GPIO_HLW_CF1, INTERRUPT_FALLING, HlwCf1Interrupt);
-
-	res_v = res_c = res_p = 0;
-	voltageTicks = currentTicks = 0;
-	last_p = 0.0f;
-	PwrCal_ResetSamples();
-	haveStart = BL0937_Snapshot(&previous);
-	haveCF1Start = haveStart;
-	cf1Start = previous.tick;
+	BL0937_Shutdown_Pins();
+	BL0937_UpdatePins();
 }
 
 void BL0937_Init(void)
@@ -193,7 +242,16 @@ static portTickType BL0937_Acquire(void)
 	}
 	portTickType ticks = (portTickType)(sample.tick - previous.tick);
 	if (!ticks)
+	{
+		// A same-tick remap can start CF1 without consuming pending CF.
+		if (!haveCF1Start)
+		{
+			previous.cf1 = sample.cf1;
+			cf1Start = sample.tick;
+			haveCF1Start = true;
+		}
 		return 0;
+	}
 
 	res_p = sample.cf - previous.cf;
 	portTickType phaseTicks = (portTickType)(sample.tick - cf1Start);
@@ -243,16 +301,8 @@ void BL0937_RunEverySecond(void)
 	float final_v, final_c, final_p;
 	portTickType ticks;
 
-	if (GPIO_HLW_SEL != PIN_FindPinIndexForRole(
-			g_invertSEL ? IOR_BL0937_SEL_n : IOR_BL0937_SEL, GPIO_HLW_SEL) ||
-		GPIO_HLW_CF != PIN_FindPinIndexForRole(IOR_BL0937_CF, GPIO_HLW_CF) ||
-		GPIO_HLW_CF1 != PIN_FindPinIndexForRole(IOR_BL0937_CF1, GPIO_HLW_CF1))
-	{
-		BL0937_Shutdown_Pins();
-		BL0937_Init_Pins();
-		addLogAdv(LOG_INFO, LOG_FEATURE_ENERGYMETER, "BL0937 pin change");
+	if (!BL0937_UpdatePins())
 		return;
-	}
 
 #if PLATFORM_BEKEN || PLATFORM_ARMINO
 	GLOBAL_INT_DECLARATION();

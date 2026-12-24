@@ -671,15 +671,18 @@ static void BL_ProcessUpdateInternal(int asensdatasetix, float voltage, float cu
     sensdataset->sensors[OBK_CURRENT].lastReading = current;
   sensdataset->sensors[OBK_POWER].lastReading = power;
   sensdataset->sensors[OBK_FREQUENCY].lastReading = frequency;
-  if (havePair) {
-    sensdataset->sensors[OBK_POWER_APPARENT].lastReading = sensdataset->sensors[OBK_VOLTAGE].lastReading * sensdataset->sensors[OBK_CURRENT].lastReading;
-    sensdataset->sensors[OBK_POWER_REACTIVE].lastReading = (sensdataset->sensors[OBK_POWER_APPARENT].lastReading <= fabsf((float)sensdataset->sensors[OBK_POWER].lastReading)
-      ? 0
-      : sqrtf(powf((float)sensdataset->sensors[OBK_POWER_APPARENT].lastReading, 2) -
-        powf((float)sensdataset->sensors[OBK_POWER].lastReading, 2)));
-    sensdataset->sensors[OBK_POWER_FACTOR].lastReading =
-      (sensdataset->sensors[OBK_POWER_APPARENT].lastReading == 0 ? 1 : sensdataset->sensors[OBK_POWER].lastReading / sensdataset->sensors[OBK_POWER_APPARENT].lastReading);
-  }
+  // JSON and scripts read these fields directly. Derive them from the
+  // displayed V, A and W even when one phase is held across a pin change.
+  double apparent = sensdataset->sensors[OBK_VOLTAGE].lastReading * sensdataset->sensors[OBK_CURRENT].lastReading;
+  double factor = apparent == 0 ? 1 : power / apparent;
+  // A held phase can lag a load step. Bound the provisional display
+  // until a measured pair is available for events and MQTT.
+  if (!havePair && (factor > 1 || factor < -1))
+    factor = factor < 0 ? -1 : 1;
+  sensdataset->sensors[OBK_POWER_APPARENT].lastReading = apparent;
+  sensdataset->sensors[OBK_POWER_REACTIVE].lastReading = apparent <= fabsf(power)
+    ? 0 : sqrtf(powf((float)apparent, 2) - powf(power, 2));
+  sensdataset->sensors[OBK_POWER_FACTOR].lastReading = factor;
 
   sensors_reciveddata[asensdatasetix] = 1;
   {
@@ -885,7 +888,13 @@ static void BL_ProcessUpdateInternal(int asensdatasetix, float voltage, float cu
 #endif
     if (!havePair && ((missingVoltage && i == OBK_VOLTAGE) ||
         (missingCurrent && i == OBK_CURRENT) ||
-        (i >= OBK_POWER_APPARENT && i <= OBK_POWER_FACTOR))) continue;
+        (i >= OBK_POWER_APPARENT && i <= OBK_POWER_FACTOR))) {
+      // Count the callback towards the next report without publishing
+      // an unknown phase or changing the event handler's previous value.
+      if (sensdataset->sensors[i].noChangeFrame < changeSendAlwaysFrames)
+        sensdataset->sensors[i].noChangeFrame++;
+      continue;
+    }
     if (isnan(sensdataset->sensors[i].lastReading)) continue;
       // send update only if there was a big change or if certain time has passed
     // Do not send message with every measurement. 
