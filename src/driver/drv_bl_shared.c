@@ -617,15 +617,12 @@ float BL_ChangeEnergyUnitIfNeeded(float Wh) {
 	return Wh;
 }
 
-#if ENABLE_BL_TWIN
-void BL_ProcessUpdateEx(int asensdatasetix, float voltage, float current, float power,
-  float frequency, float energyWh) {
-  if ((asensdatasetix < 0) || (asensdatasetix >= BL_SENSDATASETS_COUNT)) return;  //to avoid bad index on data[BL_SENSDATASETS_COUNT]
-#else
-void BL_ProcessUpdate(float voltage, float current, float power,
-  float frequency, float energyWh) {
-  int asensdatasetix = BL_SENSORS_IX_0;
-#endif
+// A nonzero sampleTicks supplies the acquisition window for pulse meters.
+// Existing callers use their own energyWh or the shared processing clock.
+static void BL_ProcessUpdateInternal(int asensdatasetix, float voltage, float current,
+  float power, float frequency, float energyWh, portTickType sampleEnd, portTickType sampleTicks) {
+  bool missingVoltage = sampleTicks && isnan(voltage);
+  bool missingCurrent = sampleTicks && isnan(current);
   energysensdataset_t* sensdataset = &datasetlist[asensdatasetix];
 
   int i;
@@ -655,44 +652,69 @@ void BL_ProcessUpdate(float voltage, float current, float power,
     if (Channel_AreAllRelaysOpen()) {
       power = 0;
       current = 0;
+      missingCurrent = false; // An explicit relay policy supplies a valid zero.
     }
   }
 
 #ifdef ENABLE_BL_MOVINGAVG
   power = XJ_MovingAverage_float((float)sensdataset->sensors[OBK_POWER].lastReading, power);
-  current = XJ_MovingAverage_float((float)sensdataset->sensors[OBK_CURRENT].lastReading, current);
+  if (!missingCurrent)
+    current = XJ_MovingAverage_float((float)sensdataset->sensors[OBK_CURRENT].lastReading, current);
 #endif
 
-  sensdataset->sensors[OBK_VOLTAGE].lastReading = voltage;
-  sensdataset->sensors[OBK_CURRENT].lastReading = current;
+  bool havePair = !missingVoltage && !missingCurrent;
+  // Hold the previous display until the new phase is available. Never
+  // feed an unsampled value back into the moving average or publish it.
+  if (!missingVoltage)
+    sensdataset->sensors[OBK_VOLTAGE].lastReading = voltage;
+  if (!missingCurrent)
+    sensdataset->sensors[OBK_CURRENT].lastReading = current;
   sensdataset->sensors[OBK_POWER].lastReading = power;
   sensdataset->sensors[OBK_FREQUENCY].lastReading = frequency;
-  sensdataset->sensors[OBK_POWER_APPARENT].lastReading = sensdataset->sensors[OBK_VOLTAGE].lastReading * sensdataset->sensors[OBK_CURRENT].lastReading;
-  sensdataset->sensors[OBK_POWER_REACTIVE].lastReading = (sensdataset->sensors[OBK_POWER_APPARENT].lastReading <= fabsf((float)sensdataset->sensors[OBK_POWER].lastReading)
-    ? 0
-    : sqrtf(powf((float)sensdataset->sensors[OBK_POWER_APPARENT].lastReading, 2) -
-      powf((float)sensdataset->sensors[OBK_POWER].lastReading, 2)));
-  sensdataset->sensors[OBK_POWER_FACTOR].lastReading =
-    (sensdataset->sensors[OBK_POWER_APPARENT].lastReading == 0 ? 1 : sensdataset->sensors[OBK_POWER].lastReading / sensdataset->sensors[OBK_POWER_APPARENT].lastReading);
-
+  if (havePair) {
+    sensdataset->sensors[OBK_POWER_APPARENT].lastReading = sensdataset->sensors[OBK_VOLTAGE].lastReading * sensdataset->sensors[OBK_CURRENT].lastReading;
+    sensdataset->sensors[OBK_POWER_REACTIVE].lastReading = (sensdataset->sensors[OBK_POWER_APPARENT].lastReading <= fabsf((float)sensdataset->sensors[OBK_POWER].lastReading)
+      ? 0
+      : sqrtf(powf((float)sensdataset->sensors[OBK_POWER_APPARENT].lastReading, 2) -
+        powf((float)sensdataset->sensors[OBK_POWER].lastReading, 2)));
+    sensdataset->sensors[OBK_POWER_FACTOR].lastReading =
+      (sensdataset->sensors[OBK_POWER_APPARENT].lastReading == 0 ? 1 : sensdataset->sensors[OBK_POWER].lastReading / sensdataset->sensors[OBK_POWER_APPARENT].lastReading);
+  }
 
   sensors_reciveddata[asensdatasetix] = 1;
   {
     float energy = 0;
-    if (isnan(energyWh)) {
-      xPassedTicks = (int)(xTaskGetTickCount() - energyCounterStamp[asensdatasetix]);
-      // FIXME: Wrong calculation if tick count overflows
-      if (xPassedTicks <= 0)
-        xPassedTicks = 1;
-      energy = xPassedTicks * power / (3600000.0f / portTICK_PERIOD_MS);
-    } else
-      energy = energyWh;
+    if (sampleTicks) {
+      // Integrate filtered power over the same window used for its rate.
+      // A reset inside it shortens the interval. A reset after the snapshot
+      // takes precedence over the entire sample, including its timestamp.
+      portTickType stamp = energyCounterStamp[asensdatasetix];
+      portTickType elapsed = (portTickType)(sampleEnd - stamp);
+      if (elapsed > sampleTicks) {
+        if (elapsed > (portTickType)(xTaskGetTickCount() - stamp))
+          elapsed = 0;
+        else
+          elapsed = sampleTicks; // initialisation or a gap during pin setup
+      }
+      energy = elapsed * power / (3600000.0f / portTICK_PERIOD_MS);
+      if (elapsed)
+        energyCounterStamp[asensdatasetix] = sampleEnd;
+    } else {
+      if (isnan(energyWh)) {
+        xPassedTicks = (int)(xTaskGetTickCount() - energyCounterStamp[asensdatasetix]);
+        if (xPassedTicks <= 0)
+          xPassedTicks = 1;
+        energy = xPassedTicks * power / (3600000.0f / portTICK_PERIOD_MS);
+      } else
+        energy = energyWh;
+    }
 
     if (energy < 0)
       energy = 0.0;
 
     sensdataset->sensors[OBK_CONSUMPTION_TOTAL].lastReading += (double)energy;
-    energyCounterStamp[asensdatasetix] = xTaskGetTickCount();
+    if (!sampleTicks)
+      energyCounterStamp[asensdatasetix] = xTaskGetTickCount();
     #if ENABLE_BL_TWIN
     if (asensdatasetix == BL_SENSORS_IX_0) {
       //update only IX0, IX1 will be saved later in BL09XX_SaveEmeteringStatistics()
@@ -861,7 +883,10 @@ void BL_ProcessUpdate(float voltage, float current, float power,
     //in twin mode, for ix0 is last OBK_CONSUMPTION_YESTERDAY, for ix1 ,OBK_CONSUMPTION_TODAY
     if ((i > OBK_CONSUMPTION_STORED_LAST[asensdatasetix]) && (i <= OBK_CONSUMPTION__DAILY_LAST)) continue;
 #endif
-	if (isnan(sensdataset->sensors[i].lastReading)) continue;
+    if (!havePair && ((missingVoltage && i == OBK_VOLTAGE) ||
+        (missingCurrent && i == OBK_CURRENT) ||
+        (i >= OBK_POWER_APPARENT && i <= OBK_POWER_FACTOR))) continue;
+    if (isnan(sensdataset->sensors[i].lastReading)) continue;
       // send update only if there was a big change or if certain time has passed
     // Do not send message with every measurement. 
     diff = (float)sensdataset->sensors[i].lastSentValue - (float)sensdataset->sensors[i].lastReading;
@@ -973,9 +998,22 @@ void BL_ProcessUpdate(float voltage, float current, float power,
 }
 
 #if ENABLE_BL_TWIN
+void BL_ProcessUpdateEx(int asensdatasetix, float voltage, float current, float power,
+  float frequency, float energyWh) {
+  if (asensdatasetix < 0 || asensdatasetix >= BL_SENSDATASETS_COUNT) return;
+  BL_ProcessUpdateInternal(asensdatasetix, voltage, current, power, frequency, energyWh, 0, 0);
+}
+#endif
+
 void BL_ProcessUpdate(float voltage, float current, float power,
   float frequency, float energyWh) {
-  BL_ProcessUpdateEx(BL_SENSORS_IX_0, voltage, current, power, frequency, energyWh);
+  BL_ProcessUpdateInternal(BL_SENSORS_IX_0, voltage, current, power, frequency, energyWh, 0, 0);
+}
+
+#if ENABLE_DRIVER_BL0937
+void BL_ProcessUpdateWindow(float voltage, float current, float power,
+  uint32_t end, uint32_t ticks) {
+  BL_ProcessUpdateInternal(BL_SENSORS_IX_0, voltage, current, power, NAN, NAN, end, ticks);
 }
 #endif
 

@@ -6,27 +6,14 @@
 
 #if ENABLE_DRIVER_BL0937
 
-//dummy
 #include <math.h>
 
 #include "../cmnds/cmd_public.h"
-#include "../hal/hal_pins.h"
 #include "../logging/logging.h"
 #include "../new_cfg.h"
-#include "../new_pins.h"
 #include "drv_bl_shared.h"
 #include "drv_pwrCal.h"
 #include "drv_uart.h"
-
-#if PLATFORM_LN882H
-// The LN882H SDK macros form a single block. Preserve unmasked metering here.
-#undef GLOBAL_INT_DECLARATION
-#undef GLOBAL_INT_DISABLE
-#undef GLOBAL_INT_RESTORE
-#define GLOBAL_INT_DECLARATION()
-#define GLOBAL_INT_DISABLE()
-#define GLOBAL_INT_RESTORE()
-#endif
 
 #define DEFAULT_VOLTAGE_CAL 0.13253012048f
 #define DEFAULT_CURRENT_CAL 0.0118577075f
@@ -46,9 +33,22 @@ uint32_t res_p = 0;
 float BL0937_PMAX = 3680.0f;
 float last_p = 0.0f;
 
+// Only the respective ISR writes each aligned 32-bit counter. Unsigned
+// differences preserve edges arriving after a read, including across wrap.
 volatile uint32_t g_vc_pulses = 0;
 volatile uint32_t g_p_pulses = 0;
-static portTickType pulseStamp;
+
+typedef struct {
+	portTickType tick;
+	uint32_t cf;
+	uint32_t cf1;
+} bl0937_sample_t;
+
+static bl0937_sample_t previous;
+static portTickType cf1Start;
+static bool haveStart;
+static bool haveCF1Start;
+
 // Each retained CF1 count belongs to its own completed selector window.
 // A zero duration means that channel has not been sampled since pin setup.
 static portTickType voltageTicks;
@@ -62,6 +62,21 @@ void HlwCf1Interrupt(int pinNum)
 void HlwCfInterrupt(int pinNum)
 {
 	g_p_pulses++;
+}
+
+// A task switch between the tick and counter reads must not extend only
+// the numerator. Defer a repeatedly interrupted read to the next callback.
+static bool BL0937_Snapshot(bl0937_sample_t *sample)
+{
+	for (int attempt = 0; attempt < 3; attempt++)
+	{
+		sample->tick = xTaskGetTickCount();
+		sample->cf = g_p_pulses;
+		sample->cf1 = g_vc_pulses;
+		if (sample->tick == xTaskGetTickCount())
+			return true;
+	}
+	return false;
 }
 
 commandResult_t BL0937_PowerMax(const void* context, const char* cmd, const char* args, int cmdFlags)
@@ -124,16 +139,13 @@ void BL0937_Init_Pins()
 	HAL_AttachInterrupt(GPIO_HLW_CF, INTERRUPT_FALLING, HlwCfInterrupt);
 	HAL_AttachInterrupt(GPIO_HLW_CF1, INTERRUPT_FALLING, HlwCf1Interrupt);
 
-	GLOBAL_INT_DECLARATION();
-	GLOBAL_INT_DISABLE();
-	g_vc_pulses = 0;
-	g_p_pulses = 0;
 	res_v = res_c = res_p = 0;
 	voltageTicks = currentTicks = 0;
 	last_p = 0.0f;
 	PwrCal_ResetSamples();
-	pulseStamp = xTaskGetTickCount();
-	GLOBAL_INT_RESTORE();
+	haveStart = BL0937_Snapshot(&previous);
+	haveCF1Start = haveStart;
+	cf1Start = previous.tick;
 }
 
 void BL0937_Init(void)
@@ -152,92 +164,110 @@ void BL0937_Init(void)
 	BL0937_Init_Pins();
 }
 
-// Keep one copy of the conversion in the tight ESP32-C3 2 MB image.
+#define BL0937_TICKS_PER_SECOND (1000.0f / (float)portTICK_PERIOD_MS)
+
+// Keep one copy of this conversion in the size-constrained C3 2 MB image.
 #if defined(__GNUC__) && defined(CONFIG_IDF_TARGET_ESP32C3) && defined(OBK_VARIANT) && OBK_VARIANT == 1
 __attribute__((noinline))
 #endif
 static float BL0937_PulseRate(uint32_t pulses, portTickType ticks)
 {
-	if(ticks == 0)
+	if (ticks == 0)
 		return 0.0f;
-	return (float)pulses * (1000.0f / (float)portTICK_PERIOD_MS) / (float)ticks;
+	return (float)pulses * BL0937_TICKS_PER_SECOND / (float)ticks;
+}
+
+// Capture both counts before touching SEL. CF continues independently
+// through the selector write, even on ports with no interrupt mask.
+static portTickType BL0937_Acquire(void)
+{
+	bl0937_sample_t sample;
+	if (!BL0937_Snapshot(&sample))
+		return 0;
+	if (!haveStart)
+	{
+		previous = sample;
+		cf1Start = sample.tick;
+		haveStart = haveCF1Start = true;
+		return 0;
+	}
+	portTickType ticks = (portTickType)(sample.tick - previous.tick);
+	if (!ticks)
+		return 0;
+
+	res_p = sample.cf - previous.cf;
+	portTickType phaseTicks = (portTickType)(sample.tick - cf1Start);
+	if (haveCF1Start && !phaseTicks)
+	{
+		// CF can have a measurable interval before CF1 after a delayed
+		// switch. Do not consume pulses from a zero-tick CF1 interval.
+		previous.cf = sample.cf;
+		previous.tick = sample.tick;
+		return ticks;
+	}
+	if (haveCF1Start)
+	{
+		if (g_sel != g_invertSEL)
+		{
+			res_v = sample.cf1 - previous.cf1;
+			voltageTicks = phaseTicks;
+		}
+		else
+		{
+			res_c = sample.cf1 - previous.cf1;
+			currentTicks = phaseTicks;
+		}
+		g_sel = !g_sel;
+		HAL_PIN_SetOutputValue(GPIO_HLW_SEL, g_sel);
+		// Like the original post-write clear, exclude CF1 edges during
+		// the transition, even when SEL changes within the same tick.
+		sample.cf1 = g_vc_pulses;
+	}
+
+	previous = sample;
+	cf1Start = sample.tick;
+	haveCF1Start = true;
+	// If pre-empted during SEL, edges in the gap cannot reliably be
+	// assigned to either phase. Restart just CF1 after the transition.
+	if (xTaskGetTickCount() != sample.tick)
+	{
+		haveCF1Start = BL0937_Snapshot(&sample);
+		previous.cf1 = sample.cf1;
+		cf1Start = sample.tick;
+	}
+	return ticks;
 }
 
 void BL0937_RunEverySecond(void)
 {
-	float final_v;
-	float final_c;
-	float final_p;
-	float voltageHz;
-	float currentHz;
-	float powerHz;
-	bool bNeedRestart;
-	portTickType ticksElapsed;
-	portTickType xPassedTicks;
+	float final_v, final_c, final_p;
+	portTickType ticks;
 
-	bNeedRestart = GPIO_HLW_SEL != PIN_FindPinIndexForRole(
-		g_invertSEL ? IOR_BL0937_SEL_n : IOR_BL0937_SEL, GPIO_HLW_SEL);
-	if(GPIO_HLW_CF != PIN_FindPinIndexForRole(IOR_BL0937_CF, GPIO_HLW_CF))
-	{
-		bNeedRestart = true;
-	}
-	if(GPIO_HLW_CF1 != PIN_FindPinIndexForRole(IOR_BL0937_CF1, GPIO_HLW_CF1))
-	{
-		bNeedRestart = true;
-	}
-
-
-	GLOBAL_INT_DECLARATION();
-	GLOBAL_INT_DISABLE();
-
-#if 1
-	if(bNeedRestart)
+	if (GPIO_HLW_SEL != PIN_FindPinIndexForRole(
+			g_invertSEL ? IOR_BL0937_SEL_n : IOR_BL0937_SEL, GPIO_HLW_SEL) ||
+		GPIO_HLW_CF != PIN_FindPinIndexForRole(IOR_BL0937_CF, GPIO_HLW_CF) ||
+		GPIO_HLW_CF1 != PIN_FindPinIndexForRole(IOR_BL0937_CF1, GPIO_HLW_CF1))
 	{
 		BL0937_Shutdown_Pins();
 		BL0937_Init_Pins();
-		GLOBAL_INT_RESTORE();
 		addLogAdv(LOG_INFO, LOG_FEATURE_ENERGYMETER, "BL0937 pin change");
 		return;
 	}
 
-
+#if PLATFORM_BEKEN || PLATFORM_ARMINO
+	GLOBAL_INT_DECLARATION();
+	GLOBAL_INT_DISABLE();
 #endif
-	// Use the counter boundary, before IRQ restoration can delay this task.
-	xPassedTicks = xTaskGetTickCount();
-	ticksElapsed = (portTickType)(xPassedTicks - pulseStamp);
-	if(ticksElapsed == 0)
-	{
-		// A timer catch-up callback may run within the same RTOS tick. Keep
-		// its pulses and selector state for the next measurable window.
-		GLOBAL_INT_RESTORE();
-		return;
-	}
-	if(g_sel != g_invertSEL)
-	{
-		res_v = g_vc_pulses;
-		voltageTicks = ticksElapsed;
-	}
-	else
-	{
-		res_c = g_vc_pulses;
-		currentTicks = ticksElapsed;
-	}
-	g_sel = !g_sel;
-	HAL_PIN_SetOutputValue(GPIO_HLW_SEL, g_sel);
-	g_vc_pulses = 0;
-
-	res_p = g_p_pulses;
-	g_p_pulses = 0;
-	pulseStamp = xPassedTicks;
+	ticks = BL0937_Acquire();
+#if PLATFORM_BEKEN || PLATFORM_ARMINO
 	GLOBAL_INT_RESTORE();
-	//addLogAdv(LOG_INFO, LOG_FEATURE_ENERGYMETER,"Voltage pulses %i, current %i, power %i", res_v, res_c, res_p);
+#endif
+	if (!ticks)
+		return;
 
-	// Normalize before calibration so calibration commands see the same
-	// pulse frequency as the displayed reading, including fractional Hz.
-	voltageHz = BL0937_PulseRate(res_v, voltageTicks);
-	currentHz = BL0937_PulseRate(res_c, currentTicks);
-	powerHz = BL0937_PulseRate(res_p, ticksElapsed);
-	PwrCal_ScaleFloat(voltageHz, currentHz, powerHz, &final_v, &final_c, &final_p);
+	PwrCal_ScalePulses(BL0937_PulseRate(res_v, voltageTicks),
+		BL0937_PulseRate(res_c, currentTicks), res_p,
+		BL0937_TICKS_PER_SECOND, ticks, &final_v, &final_c, &final_p);
 
 	/* Keep the last finite power for an invalid or out-of-range sample. */
 	bool overPowerMax = final_p > BL0937_PMAX;
@@ -257,16 +287,11 @@ void BL0937_RunEverySecond(void)
 	{
 		last_p = final_p;
 	}
-#if 0
-	{
-		char dbg[128];
-		snprintf(dbg, sizeof(dbg), "Voltage %f, current %f, power %f\n", final_v, final_c, final_p);
-		addLogAdv(LOG_INFO, LOG_FEATURE_ENERGYMETER, dbg);
-	}
-#endif
-	if(!isfinite(final_v) || !isfinite(final_c))
+	if (!isfinite(final_v) || !isfinite(final_c))
 		return;
-	BL_ProcessUpdate(final_v, final_c, final_p, NAN, NAN);
+	// An unmeasured phase is different from a real zero-pulse window.
+	BL_ProcessUpdateWindow(voltageTicks ? final_v : NAN,
+		currentTicks ? final_c : NAN, final_p, previous.tick, ticks);
 }
 
 // close ENABLE_DRIVER_BL0937

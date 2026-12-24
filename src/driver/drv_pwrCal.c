@@ -103,10 +103,19 @@ void PwrCal_Init(pwr_cal_type_t type, float default_voltage_cal,
     CMD_RegisterCommand("PowerSet", CalibratePower, NULL);
 }
 
+static void ScaleVoltageCurrent(float raw_voltage, float raw_current,
+                                float *real_voltage, float *real_current) {
+    latest_raw_voltage = raw_voltage;
+    latest_raw_current = raw_current;
+    *real_voltage = Scale(raw_voltage, voltage_cal);
+    *real_current = Scale(raw_current, current_cal);
+}
+
 void PwrCal_Scale(int raw_voltage, float raw_current, int raw_power,
                   float *real_voltage, float *real_current, float *real_power) {
-    PwrCal_ScaleFloat(raw_voltage, raw_current, raw_power,
-                     real_voltage, real_current, real_power);
+    ScaleVoltageCurrent(raw_voltage, raw_current, real_voltage, real_current);
+    latest_raw_power = raw_power;
+    *real_power = Scale(raw_power, power_cal);
 }
 
 void PwrCal_ResetSamples(void) {
@@ -115,15 +124,14 @@ void PwrCal_ResetSamples(void) {
     latest_raw_power = 0.0f;
 }
 
-void PwrCal_ScaleFloat(float raw_voltage, float raw_current, float raw_power,
-                      float *real_voltage, float *real_current, float *real_power) {
-    latest_raw_voltage = raw_voltage;
-    latest_raw_current = raw_current;
-    latest_raw_power = raw_power;
-
-    *real_voltage = Scale(raw_voltage, voltage_cal);
-    *real_current = Scale(raw_current, current_cal);
-    *real_power = Scale(raw_power, power_cal);
+void PwrCal_ScalePulses(float voltageHz, float currentHz, float powerPulses,
+                        float ticksPerSecond, float ticks,
+                        float *voltage, float *current, float *power) {
+    ScaleVoltageCurrent(voltageHz, currentHz, voltage, current);
+    latest_raw_power = powerPulses * ticksPerSecond / ticks;
+    // Keep the original operation order. Rounding Hz first can put a
+    // calibrated reading exactly at PowerMax one float above the limit.
+    *power = Scale(powerPulses, power_cal) * ticksPerSecond / ticks;
 }
 
 float PwrCal_ScalePowerOnly(int raw_power) {
