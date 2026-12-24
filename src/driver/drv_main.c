@@ -1562,7 +1562,7 @@ static driver_t g_drivers[] = {
 	NULL,                                    // appendInformationToHTTPIndexPage
 	Bridge_driver_QuickFrame,                // runQuickTick
 	Bridge_driver_DeInit,                    // stopFunction
-	Bridge_driver_OnChannelChanged,          // onChannelChanged
+	NULL,                                    // onChannelChanged
 	NULL,                                    // onHassDiscovery
 	false,                                   // loaded
 	},
