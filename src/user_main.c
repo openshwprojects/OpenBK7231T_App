@@ -85,11 +85,13 @@ static int g_bHasWiFiConnected = 0;
 static int g_bOpenAccessPointMode = 0;
 // in safe mode, user can press a button to enter the unsafe one
 static int g_doUnsafeInitIn = 0;
+#if ENABLE_WIFI_AP_FALLBACK
 // latch so the never-connected AP fallback below only fires once per boot
 static int g_bNeverConnectedApFallbackDone = 0;
 // set on the first WIFI_STA_CONNECTED and never cleared -- g_bHasWiFiConnected drops on
 // every disconnect, so it can't tell "never connected" from "connected, then lost it"
 static int g_bHasEverConnectedThisBoot = 0;
+#endif
 int g_bootFailures = 0;
 static int g_saveCfgAfter = 0;
 int g_startPingWatchDogAfter = 60;
@@ -557,7 +559,9 @@ void Main_OnWiFiStatusChange(int code)
 #endif		
 
 		g_bHasWiFiConnected = 1;
+#if ENABLE_WIFI_AP_FALLBACK
 		g_bHasEverConnectedThisBoot = 1;
+#endif
 		ADDLOGF_INFO("%s - WIFI_STA_CONNECTED - %i", __func__, code);
 
 #if ALLOW_SSID2
@@ -1027,6 +1031,7 @@ void Main_OnEverySecond()
 		}
 	}
 
+#if ENABLE_WIFI_AP_FALLBACK
 	// Never-connected AP fallback (see WIFI_NEVER_CONNECTED_AP_FALLBACK_SECONDS):
 	// a configured SSID that's wrong or unreachable otherwise retries STA forever
 	// with no automatic recovery. Only trips pre-first-connect this boot, so a unit
@@ -1036,11 +1041,12 @@ void Main_OnEverySecond()
 	{
 		if (g_secondsElapsed > WIFI_NEVER_CONNECTED_AP_FALLBACK_SECONDS)
 		{
-			ADDLOGF_INFO("Never connected to WiFi after %i seconds -- forcing fallback AP", g_secondsElapsed);
+			ADDLOGF_INFO("No WiFi, opening AP");
 			g_bNeverConnectedApFallbackDone = 1;
 			g_openAP = 5;
 		}
 	}
+#endif
 
 	//ADDLOGF_INFO("g_startPingWatchDogAfter %i, g_bPingWatchDogStarted %i", g_startPingWatchDogAfter, g_bPingWatchDogStarted);
 	if (g_bHasWiFiConnected) {
