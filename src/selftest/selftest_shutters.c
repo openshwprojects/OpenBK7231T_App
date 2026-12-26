@@ -41,8 +41,18 @@ void Test_Shutters() {
 	SELFTEST_ASSERT_PIN_BOOLEAN(4, false);
 	SELFTEST_ASSERT_PIN_BOOLEAN(5, false);
 
-
-
+	// The driver keeps its position across simulator resets. Return to
+	// fully closed before leaving so repeated runs start at the same end.
+	CMD_ExecuteCommand("ShutterMove 0 close", 0);
+	SELFTEST_ASSERT_PIN_BOOLEAN(4, false);
+	SELFTEST_ASSERT_PIN_BOOLEAN(5, true);
+	Sim_RunSeconds(11.0f, false);
+	SELFTEST_ASSERT_PIN_BOOLEAN(4, false);
+	SELFTEST_ASSERT_PIN_BOOLEAN(5, false);
+	SIM_ClearOBK(0);
+	Sim_RunSeconds(1.0f, false);
+	SELFTEST_ASSERT_PIN_BOOLEAN(4, false);
+	SELFTEST_ASSERT_PIN_BOOLEAN(5, false);
 }
 
 #endif

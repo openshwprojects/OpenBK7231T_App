@@ -50,8 +50,16 @@ int delay_ms(int sec) {
 	return 0;
 }
 
+static bool useFrameTicks;
+extern int rtos_get_time(void);
+
+void SIM_UseFrameTicks(bool enabled) {
+	useFrameTicks = enabled;
+}
+
 int xTaskGetTickCount() {
-	return 9999;
+	// Preserve the legacy frozen clock outside explicit timing tests.
+	return useFrameTicks ? rtos_get_time() / portTICK_PERIOD_MS : 9999;
 }
 
 int xPortGetFreeHeapSize() {

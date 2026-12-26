@@ -3,6 +3,7 @@
 #include "selftest_local.h"
 
 #if ENABLE_BL_SHARED
+#include "../driver/drv_bl0937.h"
 
 
 void Test_EnergyMeter_Basic() {
@@ -71,6 +72,94 @@ void Test_EnergyMeter_Basic() {
 // it uses "default" calibration values
 void Sim_SendFakeBL0942Packet(float v, float c, float p);
 
+#if ENABLE_DRIVER_BL0937
+static void Setup_BL0937_PulseMeter(void) {
+	SIM_ClearAndPrepareForMQTTTesting("pulse", "");
+	SIM_UseFrameTicks(true);
+	PIN_SetPinRoleForPinIndex(7, IOR_BL0937_CF);
+	PIN_SetPinRoleForPinIndex(8, IOR_BL0937_CF1);
+	PIN_SetPinRoleForPinIndex(24, IOR_BL0937_SEL);
+	// Service the driver directly so the global one-second timer cannot
+	// shorten the first acquisition window.
+	BL0937_Init();
+	CMD_ExecuteCommand("EnergyCntReset", 0);
+}
+
+static void Test_BL0937_OneSecondWindows(void) {
+	// Last published readings and the selector phase survive simulator resets.
+	// Publish zero load and finish with voltage selected before measuring.
+	Setup_BL0937_PulseMeter();
+	int idleWindows = SIM_GetSimulatedPinValue(24) ? 6 : 7;
+	for (int i = 0; i < idleWindows; i++) {
+		Sim_RunSeconds(1, false);
+		BL0937_RunEverySecond();
+	}
+	// Restart the five-sample publication delay with a clean history.
+	Setup_BL0937_PulseMeter();
+	SIM_ClearMQTTHistory();
+	SELFTEST_ASSERT_PIN_BOOLEAN(24, true);
+	// Publish after the default five quiet samples.
+	CMD_ExecuteCommand("addChangeHandler Power > 1700 SetChannel 12 42", 0);
+	SELFTEST_ASSERT_CHANNEL(12, 0);
+	for (int phase = 0; phase < 6; phase++) {
+		// Default calibration: 1200 Hz at 1.5 W/Hz for six seconds = 3 Wh.
+		for (int i = 0; i < 1200; i++) {
+			SIM_TriggerPinInterrupt(7);
+		}
+		for (int i = 0; i < ((phase & 1) ? 800 : 1800); i++) {
+			SIM_TriggerPinInterrupt(8);
+		}
+		Sim_RunSeconds(1, false);
+		BL0937_RunEverySecond();
+		SELFTEST_ASSERT_PIN_BOOLEAN(24, (phase & 1));
+		SELFTEST_ASSERT_FLOATCOMPAREEPSILON(CMD_EvaluateExpression("$voltage", 0), 238.5542f, 0.001f);
+		SELFTEST_ASSERT_EXPRESSION("$power", 1800);
+	}
+	SELFTEST_ASSERT_FLOATCOMPAREEPSILON(CMD_EvaluateExpression("$current", 0), 9.4862f, 0.001f);
+	SELFTEST_ASSERT_EXPRESSION("$energy", 3);
+	SELFTEST_ASSERT_CHANNEL(12, 42);
+	SELFTEST_ASSERT_HAD_MQTT_PUBLISH_FLOAT("pulse/power/get", 1800, false);
+	SELFTEST_ASSERT_HAD_MQTT_PUBLISH_FLOAT("pulse/energycounter/get", 3, false);
+
+	// No CF pulses in the next window. Energy must stop increasing.
+	Sim_RunSeconds(1, false);
+	BL0937_RunEverySecond();
+	SELFTEST_ASSERT_EXPRESSION("$power", 0);
+	SELFTEST_ASSERT_EXPRESSION("$energy", 3);
+	Sim_RunSeconds(1, false);
+	BL0937_RunEverySecond();
+	SELFTEST_ASSERT_EXPRESSION("$current", 0);
+	CMD_ExecuteCommand("EnergyCntReset", 0);
+	SIM_UseFrameTicks(false);
+	SIM_ClearOBK(0);
+}
+#endif
+
+static void Test_BL0942_PollingLifecycle(void) {
+	SIM_ClearOBK(0);
+	SIM_UART_InitReceiveRingBuffer(256);
+	CMD_ExecuteCommand("startDriver BL0942", 0);
+	SELFTEST_ASSERT_HAS_SOME_DATA_IN_UART();
+	SIM_ClearUART();
+	CMD_ExecuteCommand("startDriver BL0942", 0);
+	SELFTEST_ASSERT_HAS_UART_EMPTY();
+	Sim_RunSeconds(2, false);
+	// Each one-second poll requests register 0xAA exactly once.
+	SELFTEST_ASSERT_HAS_SENT_UART_STRING("58 AA 58 AA");
+	SELFTEST_ASSERT_HAS_UART_EMPTY();
+
+	CMD_ExecuteCommand("stopDriver BL0942", 0);
+	Sim_RunSeconds(2, false);
+	SELFTEST_ASSERT_HAS_UART_EMPTY();
+
+	CMD_ExecuteCommand("startDriver BL0942", 0);
+	SIM_ClearUART();
+	Sim_RunSeconds(2, false);
+	SELFTEST_ASSERT_HAS_SENT_UART_STRING("58 AA 58 AA");
+	SELFTEST_ASSERT_HAS_UART_EMPTY();
+	CMD_ExecuteCommand("stopDriver BL0942", 0);
+}
+
 void Test_EnergyMeter_BL0942() {
 	SIM_ClearOBK(0);
 	SIM_ClearAndPrepareForMQTTTesting("miscDevice", "bekens");
@@ -137,7 +226,20 @@ void Test_EnergyMeter_CSE7766() {
 
 	CMD_ExecuteCommand("uartFakeHex 555A02FCD800062F00413200D7F2537B18023E9F7171FEEC", 0);
 	CSE7766_RunEverySecond();
+	SELFTEST_ASSERT_EXPRESSION("$voltage > 0", 1);
+	SELFTEST_ASSERT_EXPRESSION("$current > 0", 1);
+	SELFTEST_ASSERT_EXPRESSION("$power > 0", 1);
 
+	// Clear the V/I/P validity bits (71 -> 01). Reject the stale checksum,
+	// then accept the same payload with the corrected checksum.
+	CMD_ExecuteCommand("uartFakeHex 555A02FCD800062F00413200D7F2537B18023E9F0171FEEC", 0);
+	CSE7766_RunEverySecond();
+	SELFTEST_ASSERT_EXPRESSION("$power > 0", 1);
+	CMD_ExecuteCommand("uartFakeHex 555A02FCD800062F00413200D7F2537B18023E9F0171FE7C", 0);
+	CSE7766_RunEverySecond();
+	SELFTEST_ASSERT_EXPRESSION("$voltage", 0);
+	SELFTEST_ASSERT_EXPRESSION("$current", 0);
+	SELFTEST_ASSERT_EXPRESSION("$power", 0);
 
 	SIM_ClearMQTTHistory();
 }
@@ -535,8 +637,9 @@ void Test_EnergyMeter_ResetBug() {
 void Test_EnergyMeter() {
 	Test_EnergyMeter_ResetBug();
 	Test_EnergyMeter_CSE7766();
+	Test_BL0942_PollingLifecycle();
 #ifndef LINUX
-	// TODO: fix on Linux
+	// Only the SDL simulator supplies the BL0942 packet generator.
 	Test_EnergyMeter_BL0942();
 #endif
 	Test_EnergyMeter_Basic();
@@ -544,6 +647,9 @@ void Test_EnergyMeter() {
 	Test_EnergyMeter_Events();
 	Test_EnergyMeter_TurnOffScript();
 	Test_EnergyMeter_Limits();
+#if ENABLE_DRIVER_BL0937
+	Test_BL0937_OneSecondWindows();
+#endif
 }
 
 #endif

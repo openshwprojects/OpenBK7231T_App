@@ -20,12 +20,12 @@ void Test_HassDiscovery_TuyaMCU_VoltageCurrentPower() {
 	CMD_ExecuteCommand("scheduleHADiscovery 1", 0);
 	Sim_RunSeconds(5, false);
 	
-	// OBK device should publish JSON on MQTT topic "homeassistant"
-	/*SELFTEST_ASSERT_HAS_MQTT_JSON_SENT("homeassistant", true);
-	SELFTEST_ASSERT_JSON_VALUE_STRING("dev", "name", shortName);
-	SELFTEST_ASSERT_JSON_VALUE_STRING("dev", "sw", USER_SW_VER);
-	SELFTEST_ASSERT_JSON_VALUE_STRING("dev", "mf", MANUFACTURER);
-	SELFTEST_ASSERT_JSON_VALUE_STRING("dev", "mdl", PLATFORM_MCU_NAME);*/
+	SELFTEST_ASSERT_HAS_MQTT_JSON_SENT_ANY_3KEY("homeassistant", true, 0, 0,
+		"stat_t", "~/0/get", "dev_cla", "voltage", "unit_of_meas", "V");
+	SELFTEST_ASSERT_HAS_MQTT_JSON_SENT_ANY_3KEY("homeassistant", true, 0, 0,
+		"stat_t", "~/1/get", "dev_cla", "power", "unit_of_meas", "W");
+	SELFTEST_ASSERT_HAS_MQTT_JSON_SENT_ANY_3KEY("homeassistant", true, 0, 0,
+		"stat_t", "~/2/get", "dev_cla", "current", "unit_of_meas", "A");
 
 }
 
@@ -45,12 +45,8 @@ void Test_HassDiscovery_TuyaMCU_Power10() {
 	CMD_ExecuteCommand("scheduleHADiscovery 1", 0);
 	Sim_RunSeconds(5, false);
 
-	// OBK device should publish JSON on MQTT topic "homeassistant"
-	/*SELFTEST_ASSERT_HAS_MQTT_JSON_SENT("homeassistant", true);
-	SELFTEST_ASSERT_JSON_VALUE_STRING("dev", "name", shortName);
-	SELFTEST_ASSERT_JSON_VALUE_STRING("dev", "sw", USER_SW_VER);
-	SELFTEST_ASSERT_JSON_VALUE_STRING("dev", "mf", MANUFACTURER);
-	SELFTEST_ASSERT_JSON_VALUE_STRING("dev", "mdl", PLATFORM_MCU_NAME);*/
+	SELFTEST_ASSERT_HAS_MQTT_JSON_SENT_ANY_3KEY("homeassistant", true, 0, 0,
+		"stat_t", "~/1/get", "dev_cla", "power", "unit_of_meas", "W");
 
 }
 

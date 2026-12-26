@@ -7,6 +7,7 @@ extern "C" {
 	// pins control simulation
 	void SIM_SetSimulatedPinValue(int pinIndex, bool bHigh);
 	bool SIM_GetSimulatedPinValue(int pinIndex);
+	void SIM_TriggerPinInterrupt(int pinIndex);
 	bool SIM_IsPinInput(int index);
 	bool SIM_IsPinPWM(int index);
 	bool SIM_IsPinADC(int index);
@@ -22,6 +23,7 @@ extern "C" {
 	void SIM_ShutdownOBK();
 	void SIM_StartOBK(const char *flashPath);
 	bool SIM_IsFlashModified();
+	void SIM_UseFrameTicks(bool enabled);
 	float SIM_GetDeltaTimeSeconds();
 #ifdef __cplusplus
 }

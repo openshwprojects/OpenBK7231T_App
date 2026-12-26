@@ -121,7 +121,20 @@ void Test_HassDiscovery_LED_CW() {
 }
 
 void Test_HassDiscovery_LED_RGB() {
-	// TODO
+	SIM_ClearAndPrepareForMQTTTesting("lamp", "");
+	PIN_SetPinRoleForPinIndex(24, IOR_PWM);
+	PIN_SetPinChannelForPinIndex(24, 1);
+	PIN_SetPinRoleForPinIndex(26, IOR_PWM);
+	PIN_SetPinChannelForPinIndex(26, 2);
+	PIN_SetPinRoleForPinIndex(9, IOR_PWM);
+	PIN_SetPinChannelForPinIndex(9, 3);
+	SIM_ClearMQTTHistory();
+	CMD_ExecuteCommand("scheduleHADiscovery 1", 0);
+	Sim_RunSeconds(5, false);
+	SELFTEST_ASSERT_HAS_MQTT_JSON_SENT_ANY_TWOKEY("homeassistant", true, 0, 0,
+		"bri_cmd_t", "cmnd/lamp/led_dimmer", "bri_stat_t", "~/led_dimmer/get");
+	SELFTEST_ASSERT_HAS_MQTT_JSON_SENT_ANY("homeassistant", true, 0, 0, "rgb_stat_t", "~/led_basecolor_rgb/get");
+	SELFTEST_ASSERT_HAS_NOT_MQTT_JSON_SENT_ANY("homeassistant", true, 0, 0, "clr_temp_stat_t", "~/led_temperature/get");
 }
 
 void Test_HassDiscovery_LED_RGBCW() {
@@ -214,7 +227,16 @@ void Test_HassDiscovery_LED_RGBW() {
 	//SIM_DumpMQTTHistory();
 }
 void Test_HassDiscovery_LED_SingleColor() {
-	// TODO
+	SIM_ClearAndPrepareForMQTTTesting("lamp", "");
+	PIN_SetPinRoleForPinIndex(24, IOR_PWM);
+	PIN_SetPinChannelForPinIndex(24, 1);
+	SIM_ClearMQTTHistory();
+	CMD_ExecuteCommand("scheduleHADiscovery 1", 0);
+	Sim_RunSeconds(5, false);
+	SELFTEST_ASSERT_HAS_MQTT_JSON_SENT_ANY_TWOKEY("homeassistant", true, 0, 0,
+		"bri_cmd_t", "cmnd/lamp/led_dimmer", "bri_stat_t", "~/led_dimmer/get");
+	SELFTEST_ASSERT_HAS_NOT_MQTT_JSON_SENT_ANY("homeassistant", true, 0, 0, "rgb_stat_t", "~/led_basecolor_rgb/get");
+	SELFTEST_ASSERT_HAS_NOT_MQTT_JSON_SENT_ANY("homeassistant", true, 0, 0, "clr_temp_stat_t", "~/led_temperature/get");
 }
 void Test_HassDiscovery_DHT11() {
 	const char *shortName = "DHTtest";
