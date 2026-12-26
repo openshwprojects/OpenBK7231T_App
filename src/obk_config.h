@@ -903,5 +903,12 @@
 #endif
 
 
+// open the AP if WiFi never connects after boot, about 150 bytes
+// the 2 MB ESP32-C3 build has no flash left for it
+#if !(PLATFORM_ESPIDF && CONFIG_IDF_TARGET_ESP32C3 && OBK_VARIANT == OBK_VARIANT_ESP2M)
+#define ENABLE_WIFI_AP_FALLBACK					1
+#endif
+
+
 // closing OBK_CONFIG_H
 #endif

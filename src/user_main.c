@@ -85,6 +85,13 @@ static int g_bHasWiFiConnected = 0;
 static int g_bOpenAccessPointMode = 0;
 // in safe mode, user can press a button to enter the unsafe one
 static int g_doUnsafeInitIn = 0;
+#if ENABLE_WIFI_AP_FALLBACK
+// latch so the never-connected AP fallback below only fires once per boot
+static int g_bNeverConnectedApFallbackDone = 0;
+// set on the first WIFI_STA_CONNECTED and never cleared -- g_bHasWiFiConnected drops on
+// every disconnect, so it can't tell "never connected" from "connected, then lost it"
+static int g_bHasEverConnectedThisBoot = 0;
+#endif
 int g_bootFailures = 0;
 static int g_saveCfgAfter = 0;
 int g_startPingWatchDogAfter = 60;
@@ -552,6 +559,9 @@ void Main_OnWiFiStatusChange(int code)
 #endif		
 
 		g_bHasWiFiConnected = 1;
+#if ENABLE_WIFI_AP_FALLBACK
+		g_bHasEverConnectedThisBoot = 1;
+#endif
 		ADDLOGF_INFO("%s - WIFI_STA_CONNECTED - %i", __func__, code);
 
 #if ALLOW_SSID2
@@ -1021,6 +1031,23 @@ void Main_OnEverySecond()
 		}
 	}
 
+#if ENABLE_WIFI_AP_FALLBACK
+	// Never-connected AP fallback (see WIFI_NEVER_CONNECTED_AP_FALLBACK_SECONDS):
+	// a configured SSID that's wrong or unreachable otherwise retries STA forever
+	// with no automatic recovery. Only trips pre-first-connect this boot, so a unit
+	// that connects and later drops keeps retrying STA exactly as it always has.
+	if (!g_bNeverConnectedApFallbackDone && !g_bHasEverConnectedThisBoot && !g_bHasWiFiConnected && !bSafeMode
+		&& !g_bOpenAccessPointMode && g_openAP == 0 && *CFG_GetWiFiSSIDX() != 0)
+	{
+		if (g_secondsElapsed > WIFI_NEVER_CONNECTED_AP_FALLBACK_SECONDS)
+		{
+			ADDLOGF_INFO("No WiFi, opening AP");
+			g_bNeverConnectedApFallbackDone = 1;
+			g_openAP = 5;
+		}
+	}
+#endif
+
 	//ADDLOGF_INFO("g_startPingWatchDogAfter %i, g_bPingWatchDogStarted %i", g_startPingWatchDogAfter, g_bPingWatchDogStarted);
 	if (g_bHasWiFiConnected) {
 		if (g_startPingWatchDogAfter) {
@@ -1053,7 +1080,12 @@ void Main_OnEverySecond()
 	if (g_connectToWiFi)
 	{
 		g_connectToWiFi--;
-		if (0 == g_connectToWiFi && g_bHasWiFiConnected == 0)
+		// Without the g_bOpenAccessPointMode check, this independent retry countdown
+		// -- already scheduled from before the fallback above triggered -- would
+		// still fire and call Main_ConnectToWiFiNow(), which unconditionally clears
+		// g_bOpenAccessPointMode and pulls the radio back into STA, silently undoing
+		// the fallback AP within seconds of it opening.
+		if (0 == g_connectToWiFi && g_bHasWiFiConnected == 0 && !g_bOpenAccessPointMode)
 		{
 			Main_ConnectToWiFiNow();
 		}
