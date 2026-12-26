@@ -80,6 +80,77 @@ static int Test_MQTT_TopicSpy(obk_mqtt_request_t* request) {
 	return 1;
 }
 
+// Direct receive queue injection. The fake-online client bypasses lwIP.
+static int Test_PostFragment(const char *topic, const char *data, int len, bool last) {
+	return MQTT_Post_Received(topic, strlen(topic), (const unsigned char *)data, len, last);
+}
+
+static void Test_MQTT_ReceiveFragments(void) {
+	const char *add = "cmnd/frag/addChannel";
+	const char *set = "frag/4/set";
+	// MQTT_RX_BUFFER_MAX reserves one byte. Each record has two 16-bit lengths.
+	enum { ringSize = 4096, overhead = 4 };
+	extern int mqtt_rx_buffer_head;
+	static const char padding[ringSize] = { 0 };
+
+	SIM_ClearAndPrepareForMQTTTesting("frag", "");
+	// The trailing digit is outside the supplied length. A duplicate adds twice.
+	SELFTEST_ASSERT(Test_PostFragment(add, "4 129", 4, true));
+	Sim_RunFrames(2, false);
+	SELFTEST_ASSERT_CHANNEL(4, 12);
+	SELFTEST_ASSERT(Test_PostFragment(add, "4 1", 3, false));
+	Sim_RunFrames(1, false);
+	SELFTEST_ASSERT_CHANNEL(4, 12);
+	SELFTEST_ASSERT(Test_PostFragment(add, "2", 1, true));
+	Sim_RunFrames(2, false);
+	SELFTEST_ASSERT_CHANNEL(4, 24);
+
+	// Position the payload length across the ring boundary without changing
+	// queue internals. An unhandled one-character topic costs five bytes.
+	int skip = (ringSize - 1 - 2 - (int)strlen(add) - mqtt_rx_buffer_head + ringSize) % ringSize;
+	if (skip && skip < overhead + 1) {
+		SELFTEST_ASSERT(Test_PostFragment("_", "", 0, true));
+		Sim_RunFrames(1, false);
+		skip += ringSize - (overhead + 1);
+	}
+	if (skip) {
+		SELFTEST_ASSERT(Test_PostFragment("_", padding, skip - overhead - 1, true));
+		Sim_RunFrames(1, false);
+	}
+	SELFTEST_ASSERT(Test_PostFragment(add, "4 ", 2, false));
+	Sim_RunFrames(1, false);
+	SELFTEST_ASSERT(Test_PostFragment(add, "1", 1, false));
+	Sim_RunFrames(1, false);
+	SELFTEST_ASSERT_CHANNEL(4, 24);
+	SELFTEST_ASSERT(Test_PostFragment(add, "2", 1, true));
+	Sim_RunFrames(2, false);
+	SELFTEST_ASSERT_CHANNEL(4, 36);
+
+	// Whether or not the older record is drained early, it must run first.
+	SELFTEST_ASSERT(Test_PostFragment(set, "50", 2, true));
+	SELFTEST_ASSERT(Test_PostFragment(add, "4 1", 3, false));
+	Sim_RunFrames(1, false);
+	SELFTEST_ASSERT(CHANNEL_Get(4) == 36 || CHANNEL_Get(4) == 50);
+	SELFTEST_ASSERT(Test_PostFragment(add, "2", 1, true));
+	SELFTEST_ASSERT(Test_PostFragment(set, "", 0, true));
+	SELFTEST_ASSERT(Test_PostFragment(add, "4 3", 3, true));
+	Sim_RunFrames(2, false);
+	SELFTEST_ASSERT_CHANNEL(4, 65);
+
+	// Fill the last usable byte, then fail an append. Only the partial
+	// message should roll back. Reuse the space before draining the queue.
+	int used = overhead + (int)strlen(add) + 3;
+	SELFTEST_ASSERT(Test_PostFragment(add, "4 7", 3, true));
+	SELFTEST_ASSERT(Test_PostFragment(add, "4 9", 3, false));
+	SELFTEST_ASSERT(Test_PostFragment(add, padding, ringSize - 1 - 2 * used, false));
+	SELFTEST_ASSERT(!Test_PostFragment(add, "9", 1, true));
+	SELFTEST_ASSERT(!Test_PostFragment(set, padding, ringSize - 1 - used - overhead - (int)strlen(set) + 1, true));
+	SELFTEST_ASSERT(Test_PostFragment(add, "4 2", 3, true));
+	Sim_RunFrames(2, false);
+	SELFTEST_ASSERT_CHANNEL(4, 74);
+}
+
+
 static void Test_MQTT_ChannelTopicOwnership(void) {
 	static const struct {
 		const char *topic;
@@ -1041,6 +1112,7 @@ void Test_MQTT(){
 	Test_MQTT_Misc();
 	Test_MQTT_Get_And_Reply();
 #if ENABLE_MQTT
+	Test_MQTT_ReceiveFragments();
 	Test_MQTT_ChannelTopicOwnership();
 #endif
 	Test_MQTT_Channels();
