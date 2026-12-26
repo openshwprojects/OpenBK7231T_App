@@ -882,6 +882,12 @@
 #define ENABLE_HTTP_DGR							1
 #endif
 
+// flag 52, blink plain LED roles in AP mode, about 150 bytes
+// the 2 MB ESP32-C3 build has no flash left for it
+#if !(PLATFORM_ESPIDF && CONFIG_IDF_TARGET_ESP32C3 && OBK_VARIANT == OBK_VARIANT_ESP2M)
+#define ENABLE_LED_BLINK_IN_AP_MODE				1
+#endif
+
 // if power metering chip is enabled, also enable backend for that
 #if ENABLE_DRIVER_BL0937 || ENABLE_DRIVER_BL0942 || ENABLE_DRIVER_BL0942SPI || ENABLE_DRIVER_CSE7766
 #define ENABLE_BL_SHARED						1

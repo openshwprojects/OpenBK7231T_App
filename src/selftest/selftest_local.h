@@ -112,6 +112,7 @@ void Test_EnergyMeter();
 void Test_DHT();
 void Test_Flags();
 void Test_MultiplePinsOnChannel();
+void Test_LEDBlinkInAPMode();
 void Test_HassDiscovery();
 void Test_HassDiscovery_Base();
 void Test_HassDiscovery_Ext();
