@@ -71,6 +71,31 @@ void Test_EnergyMeter_Basic() {
 // it uses "default" calibration values
 void Sim_SendFakeBL0942Packet(float v, float c, float p);
 
+static void Test_BL0942_PollingLifecycle(void) {
+	SIM_ClearOBK(0);
+	SIM_UART_InitReceiveRingBuffer(256);
+	CMD_ExecuteCommand("startDriver BL0942", 0);
+	SELFTEST_ASSERT_HAS_SOME_DATA_IN_UART();
+	SIM_ClearUART();
+	CMD_ExecuteCommand("startDriver BL0942", 0);
+	SELFTEST_ASSERT_HAS_UART_EMPTY();
+	Sim_RunSeconds(2, false);
+	// Each one-second poll requests register 0xAA exactly once.
+	SELFTEST_ASSERT_HAS_SENT_UART_STRING("58 AA 58 AA");
+	SELFTEST_ASSERT_HAS_UART_EMPTY();
+
+	CMD_ExecuteCommand("stopDriver BL0942", 0);
+	Sim_RunSeconds(2, false);
+	SELFTEST_ASSERT_HAS_UART_EMPTY();
+
+	CMD_ExecuteCommand("startDriver BL0942", 0);
+	SIM_ClearUART();
+	Sim_RunSeconds(2, false);
+	SELFTEST_ASSERT_HAS_SENT_UART_STRING("58 AA 58 AA");
+	SELFTEST_ASSERT_HAS_UART_EMPTY();
+	CMD_ExecuteCommand("stopDriver BL0942", 0);
+}
+
 void Test_EnergyMeter_BL0942() {
 	SIM_ClearOBK(0);
 	SIM_ClearAndPrepareForMQTTTesting("miscDevice", "bekens");
@@ -137,7 +162,20 @@ void Test_EnergyMeter_CSE7766() {
 
 	CMD_ExecuteCommand("uartFakeHex 555A02FCD800062F00413200D7F2537B18023E9F7171FEEC", 0);
 	CSE7766_RunEverySecond();
+	SELFTEST_ASSERT_EXPRESSION("$voltage > 0", 1);
+	SELFTEST_ASSERT_EXPRESSION("$current > 0", 1);
+	SELFTEST_ASSERT_EXPRESSION("$power > 0", 1);
 
+	// Clear the V/I/P validity bits (71 -> 01). Reject the stale checksum,
+	// then accept the same payload with the corrected checksum.
+	CMD_ExecuteCommand("uartFakeHex 555A02FCD800062F00413200D7F2537B18023E9F0171FEEC", 0);
+	CSE7766_RunEverySecond();
+	SELFTEST_ASSERT_EXPRESSION("$power > 0", 1);
+	CMD_ExecuteCommand("uartFakeHex 555A02FCD800062F00413200D7F2537B18023E9F0171FE7C", 0);
+	CSE7766_RunEverySecond();
+	SELFTEST_ASSERT_EXPRESSION("$voltage", 0);
+	SELFTEST_ASSERT_EXPRESSION("$current", 0);
+	SELFTEST_ASSERT_EXPRESSION("$power", 0);
 
 	SIM_ClearMQTTHistory();
 }
@@ -535,8 +573,9 @@ void Test_EnergyMeter_ResetBug() {
 void Test_EnergyMeter() {
 	Test_EnergyMeter_ResetBug();
 	Test_EnergyMeter_CSE7766();
+	Test_BL0942_PollingLifecycle();
 #ifndef LINUX
-	// TODO: fix on Linux
+	// Only the SDL simulator supplies the BL0942 packet generator.
 	Test_EnergyMeter_BL0942();
 #endif
 	Test_EnergyMeter_Basic();
