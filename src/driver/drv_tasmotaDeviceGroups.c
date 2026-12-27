@@ -516,7 +516,7 @@ void DRV_DGR_RunQuickTick() {
 		nbytes = recvfrom(
 			g_dgr_socket_receive,
 			msgbuf,
-			sizeof(msgbuf),
+			sizeof(msgbuf) - 1,
 			0,
 			(struct sockaddr *) &addr,
 			&addrlen

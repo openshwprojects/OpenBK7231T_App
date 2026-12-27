@@ -36,7 +36,6 @@ int MSG_ReadString(bitMessage_t *msg, char *out, int outBufferSize) {
 	} 
 	
 	strcpy_safe(out, start,outBufferSize);
-	out[len] = 0;
 	return strlen(out);
 }
 unsigned short MSG_ReadU16(bitMessage_t *msg) {
