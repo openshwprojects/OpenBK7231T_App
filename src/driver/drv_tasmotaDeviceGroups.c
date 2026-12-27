@@ -36,8 +36,6 @@ void DRV_DGR_Dump(byte *message, int len);
 //
 // TODO: MUTEX !!!!!
 //
-// Maximum number of bytes in pendings DGR packet
-#define MAX_DGR_PACKET 128
 // limits the total number of dgrPacket_t we can alloc
 #define MAX_DGR_QUEUE_SIZE 8
 
@@ -474,7 +472,9 @@ void DGR_SpoofNextDGRPacketSource(const char *ipStrs) {
 void DGR_ProcessIncomingPacket(char *msgbuf, int nbytes) {
 	dgrDevice_t def;
 
-	msgbuf[nbytes] = '\0';
+	if (!msgbuf || nbytes <= 0 || nbytes > MAX_DGR_PACKET) {
+		return;
+	}
 
 	strcpy(def.gr.groupName, CFG_DeviceGroups_GetName());
 	def.gr.devGroupShare_In = CFG_DeviceGroups_GetRecvFlags();
@@ -499,7 +499,8 @@ void DGR_ProcessIncomingPacket(char *msgbuf, int nbytes) {
 }
 
 void DRV_DGR_RunQuickTick() {
-    char msgbuf[64];
+	// One extra byte lets us detect oversized datagrams even when recvfrom truncates.
+	char msgbuf[MAX_DGR_PACKET + 1];
 	socklen_t addrlen;
 	int nbytes;
 	int i;
@@ -516,7 +517,7 @@ void DRV_DGR_RunQuickTick() {
 		nbytes = recvfrom(
 			g_dgr_socket_receive,
 			msgbuf,
-			sizeof(msgbuf) - 1,
+			sizeof(msgbuf),
 			0,
 			(struct sockaddr *) &addr,
 			&addrlen
