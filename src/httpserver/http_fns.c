@@ -2156,7 +2156,8 @@ HassDeviceInfo *hass_createEnumChannelInfo(int i) {
 			(const char**)options,
 			title,
 			value_tmp,
-			command_tmp
+			command_tmp,
+			CHANNEL_GetEntityCategory(i)
 		);
 	}
 	os_free(options);
@@ -2704,7 +2705,8 @@ void doHomeAssistantDiscovery(const char* topic, http_request_t* request) {
 						cmdTopic,
 						numOptions,
 						options,
-						title
+						title,
+						CHANNEL_GetEntityCategory(i)
 					);
 				}
 			}

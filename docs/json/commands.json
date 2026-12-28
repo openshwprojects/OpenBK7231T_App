@@ -3114,6 +3114,15 @@
     "examples": ""
   },
   {
+    "name": "SetChannelEntityCategory",
+    "args": "[ChannelIndex][config/diagnostic/none]",
+    "descr": "Sets the Home Assistant entity_category used in discovery for channels published as a select, such as Enum or OffOnRemember. Default is none, which shows the entity under Controls.",
+    "fn": "CMD_SetChannelEntityCategory",
+    "file": "cmnds/cmd_channels.c",
+    "requires": "ENABLE_HA_DISCOVERY",
+    "examples": "SetChannelEntityCategory 5 config"
+  },
+  {
     "name": "SetChannelEnum",
     "args": "[ChannelIndex][Value:Title][Value:Title]",
     "descr": "Creates a channel enumeration type.  Channel type must be set to Enum or ReadOnlyEnum. e.g. SetChannelEnum 1:One \"2:Enum Two\" 5:Five",

@@ -7,6 +7,7 @@
 #include <ctype.h>
 #include "cmd_local.h"
 #include "../hal/hal_flashVars.h"
+#include "../httpserver/hass.h"
 
 // bit mask telling which channels are hidden from HTTP
 // If given bit is set, then given channel is hidden
@@ -15,6 +16,10 @@ static char *g_channelLabels[CHANNEL_MAX] = { 0 };
 static int g_bHideTogglePrefix = 0;
 // same, for hiding from MQTT
 int g_doNotPublishChannels = 0;
+#if ENABLE_HA_DISCOVERY
+// HASS_CATEGORY_TYPE of each channel
+static byte g_channelCategories[CHANNEL_MAX] = { 0 };
+#endif
 
 void CHANNEL_FreeLabels() {
 	for (int ch = 0; ch < CHANNEL_MAX; ch++) {
@@ -55,6 +60,14 @@ bool CHANNEL_HasNeverPublishFlag(int ch) {
 		return true;
 	return false;
 }
+
+#if ENABLE_HA_DISCOVERY
+HASS_CATEGORY_TYPE CHANNEL_GetEntityCategory(int ch) {
+	if (ch < 0 || ch >= CHANNEL_MAX)
+		return HASS_CATEGORY_NONE;
+	return (HASS_CATEGORY_TYPE)g_channelCategories[ch];
+}
+#endif
 
 bool CHANNEL_HasLabel(int ch) {
 	if (ch >= 0 && ch < CHANNEL_MAX) {
@@ -438,6 +451,42 @@ static commandResult_t CMD_SetChannelPrivate(const void *context, const char *cm
 
 	return CMD_RES_OK;
 }
+#if ENABLE_HA_DISCOVERY
+static commandResult_t CMD_SetChannelEntityCategory(const void *context, const char *cmd, const char *args, int cmdFlags) {
+	int targetCH;
+	const char *category;
+
+	Tokenizer_TokenizeString(args, 0);
+	// following check must be done after 'Tokenizer_TokenizeString',
+	// so we know arguments count in Tokenizer. 'cmd' argument is
+	// only for warning display
+	if (Tokenizer_CheckArgsCountAndPrintWarning(cmd, 2)) {
+		return CMD_RES_NOT_ENOUGH_ARGUMENTS;
+	}
+
+	targetCH = Tokenizer_GetArgInteger(0);
+	category = Tokenizer_GetArg(1);
+
+	if (targetCH < 0 || targetCH >= CHANNEL_MAX) {
+		return CMD_RES_BAD_ARGUMENT;
+	}
+	if (!stricmp(category, "config")) {
+		g_channelCategories[targetCH] = HASS_CATEGORY_CONFIG;
+	}
+	else if (!stricmp(category, "diagnostic")) {
+		g_channelCategories[targetCH] = HASS_CATEGORY_DIAGNOSTIC;
+	}
+	else if (!stricmp(category, "none")) {
+		g_channelCategories[targetCH] = HASS_CATEGORY_NONE;
+	}
+	else {
+		ADDLOG_INFO(LOG_FEATURE_CMD, "Unknown category %s", category);
+		return CMD_RES_BAD_ARGUMENT;
+	}
+
+	return CMD_RES_OK;
+}
+#endif
 static commandResult_t CMD_GetReadings(const void *context, const char *cmd, const char *args, int cmdFlags){
 #ifdef ENABLE_DRIVER_BL0937
 	char tmp[96];
@@ -628,6 +677,13 @@ void CMD_InitChannelCommands(){
 	//cmddetail:"fn":"CMD_SetChannelPrivate","file":"cmnds/cmd_channels.c","requires":"",
 	//cmddetail:"examples":""}
 	CMD_RegisterCommand("SetChannelPrivate", CMD_SetChannelPrivate, NULL);
+#if ENABLE_HA_DISCOVERY
+	//cmddetail:{"name":"SetChannelEntityCategory","args":"[ChannelIndex][config/diagnostic/none]",
+	//cmddetail:"descr":"Sets the Home Assistant entity_category used in discovery for channels published as a select, such as Enum or OffOnRemember. Default is none, which shows the entity under Controls.",
+	//cmddetail:"fn":"CMD_SetChannelEntityCategory","file":"cmnds/cmd_channels.c","requires":"ENABLE_HA_DISCOVERY",
+	//cmddetail:"examples":"SetChannelEntityCategory 5 config"}
+	CMD_RegisterCommand("SetChannelEntityCategory", CMD_SetChannelEntityCategory, NULL);
+#endif
 	//cmddetail:{"name":"Ch","args":"[InputValue]",
 	//cmddetail:"descr":"An alternate command to access channels. It returns all used channels in JSON format. The syntax is ChINDEX value, there is no space between Ch and channel index. It can be sent without value to poll channel values.",
 	//cmddetail:"fn":"CMD_Ch","file":"cmnds/cmd_channels.c","requires":"",

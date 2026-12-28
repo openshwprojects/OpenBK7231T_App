@@ -286,8 +286,17 @@ cJSON* hass_build_device_node(cJSON* ids) {
 //
 //	return info;
 //}
+static void hass_addEntityCategory(HassDeviceInfo* info, HASS_CATEGORY_TYPE type) {
+	if (type == HASS_CATEGORY_DIAGNOSTIC) {
+		cJSON_AddStringToObject(info->root, "entity_category", "diagnostic");
+	}
+	else if (type == HASS_CATEGORY_CONFIG) {
+		cJSON_AddStringToObject(info->root, "entity_category", "config");
+	}
+}
+
 HassDeviceInfo* hass_createSelectEntity(const char* state_topic, const char* command_topic, int numoptions,
-	const char* options[], const char* title) {
+	const char* options[], const char* title, HASS_CATEGORY_TYPE type) {
 	// Initialize device info for a single select entity
 	HassDeviceInfo* info = hass_init_device_info(HASS_SELECT, 0, NULL, NULL, 0, title);
 
@@ -303,6 +312,7 @@ HassDeviceInfo* hass_createSelectEntity(const char* state_topic, const char* com
 		cJSON_AddItemToArray(select_options, cJSON_CreateString(options[i]));
 	}
 	cJSON_AddItemToObject(info->root, "options", select_options);
+	hass_addEntityCategory(info, type);
 
 	// Availability is published by hass_init_device_info as avty_t (~/connected,
 	// the MQTT will topic). ~/status is not a topic this firmware ever publishes.
@@ -338,7 +348,7 @@ static void generate_command_template(int numoptions, const char* options[], cha
 }
 
 HassDeviceInfo* hass_createSelectEntityIndexed(int index, const char* state_topic, const char* command_topic, int numoptions,
-	const char* options[], const char* title) {
+	const char* options[], const char* title, HASS_CATEGORY_TYPE type) {
 
 	char value_template[512];
 	generate_value_template(numoptions, options, value_template, sizeof(value_template));
@@ -347,7 +357,7 @@ HassDeviceInfo* hass_createSelectEntityIndexed(int index, const char* state_topi
 	generate_command_template(numoptions, options, command_template, sizeof(command_template));
 
 	return hass_createSelectEntityIndexedCustom(index, state_topic, command_topic, numoptions, options, title,
-		value_template, command_template);
+		value_template, command_template, type);
 }
 
 
@@ -376,7 +386,7 @@ HassDeviceInfo* hass_createGarageEntity(const char* state_topic, const char* com
 }
 
 HassDeviceInfo* hass_createSelectEntityIndexedCustom(int index, const char* state_topic, const char* command_topic, int numoptions,
-	const char* options[], const char* title, char* value_template, char* command_template) {
+	const char* options[], const char* title, char* value_template, char* command_template, HASS_CATEGORY_TYPE type) {
 	HassDeviceInfo* info = hass_init_device_info(HASS_SELECT, index, NULL, NULL, 0, title);
 
 	// hass_init_device_info already wrote `name` (as "<channel label>_<title>")
@@ -395,6 +405,7 @@ HassDeviceInfo* hass_createSelectEntityIndexedCustom(int index, const char* stat
 
 	cJSON_AddStringToObject(info->root, "value_template", value_template);
 	cJSON_AddStringToObject(info->root, "command_template", command_template);
+	hass_addEntityCategory(info, type);
 
 	// Availability is already published by hass_init_device_info as avty_t, which
 	// Home Assistant expands to availability_topic. Re-adding it here duplicated
@@ -958,12 +969,7 @@ HassDeviceInfo* hass_init_button_device_info(char* title,char* cmd_id, char* pre
 	HassDeviceInfo* info = 0;
 	const char* clientId = CFG_GetMQTTClientId();
 	info = hass_init_device_info(HASS_BUTTON, 0, press_payload, NULL, 0, title);
-	if (type == HASS_CATEGORY_DIAGNOSTIC){
-		cJSON_AddStringToObject(info->root, "entity_category", "diagnostic");
-	}
-	else {
-		cJSON_AddStringToObject(info->root, "entity_category", "config");
-	}
+	hass_addEntityCategory(info, type);
 	sprintf(g_hassBuffer, "cmnd/%s/%s", clientId, cmd_id);
 	cJSON_AddStringToObject(info->root, "command_topic", g_hassBuffer);
 	return info;
