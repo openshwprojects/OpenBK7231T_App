@@ -138,37 +138,37 @@ static commandResult_t powerAll(const void *context, const char *cmd, const char
 
 static commandResult_t cmnd_backlog_old(const void * context, const char *cmd, const char *args, int cmdFlags) {
 
-	const char *subcmd;
-	const char *p;
+	char *copy;
+	char *subcmd;
+	char *p;
 	int count = 0;
-	char copy[128];
-	char *c;
 	int localRes;
 	int res = CMD_RES_OK;
 	ADDLOG_DEBUG(LOG_FEATURE_CMD, "backlog [%s]", args);
 
-	subcmd = args;
-	p = args;
+	// split one copy in place - copying each command into char[128] silently cut it at 127
+	copy = strdup(args);
+	if (copy == 0) {
+		ADDLOG_ERROR(LOG_FEATURE_CMD, "backlog: out of memory");
+		return CMD_RES_ERROR;
+	}
+	subcmd = copy;
 	while (*subcmd) {
-		c = copy;
-		while (*p) {
-			if (*p == ';') {
-				p++;
-				break;
-			}
-			*(c) = *(p++);
-			if (c - copy < (sizeof(copy) - 1)) {
-				c++;
-			}
+		p = strchr(subcmd, ';');
+		if (p) {
+			*p = 0;
 		}
-		*c = 0;
 		count++;
-		localRes = CMD_ExecuteCommand(copy, cmdFlags);
+		localRes = CMD_ExecuteCommand(subcmd, cmdFlags);
 		if (localRes != CMD_RES_OK && localRes != CMD_RES_EMPTY_STRING) {
 			res = localRes;
 		}
-		subcmd = p;
+		if (p == 0) {
+			break;
+		}
+		subcmd = p + 1;
 	}
+	free(copy);
 	ADDLOG_DEBUG(LOG_FEATURE_CMD, "backlog executed %d", count);
 	return res;
 }
@@ -338,6 +338,10 @@ static commandResult_t cmnd_lfsexec(const void * context, const char *cmd, const
 			lfsres = lfs_file_open(&lfs, file, fname, LFS_O_RDONLY);
 			if (lfsres >= 0) {
 				ADDLOG_DEBUG(LOG_FEATURE_CMD, "opened file %s", fname);
+				// skip a utf-8 bom - where char is unsigned (arm, risc-v) the < 0x20 check below keeps it
+				char bom[3];
+				if (lfs_file_read(&lfs, file, bom, 3) != 3 || memcmp(bom, "\xEF\xBB\xBF", 3))
+					lfs_file_rewind(&lfs, file);
 				do {
 					char *p = line;
 					do {

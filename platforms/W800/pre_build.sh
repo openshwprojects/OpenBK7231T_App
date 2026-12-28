@@ -62,3 +62,6 @@ if [ -f "$LWIPOPTS" ]; then
 else
 	echo "PREBUILD W800: WARN lwipopts.h not found: $LWIPOPTS"
 fi
+
+# lwIP 2.0.x MQTT client: an empty PUBLISH payload drops the MQTT connection.
+sh platforms/lwip_mqtt_empty_payload_fix.sh sdk/OpenW800/src/network/lwip2.0.3/apps/mqtt/mqtt.c

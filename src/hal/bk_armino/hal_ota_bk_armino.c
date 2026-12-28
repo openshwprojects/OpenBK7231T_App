@@ -80,7 +80,7 @@ void add_otadata(unsigned char* data, int len)
 		}
 		else
 		{
-			rtos_delay_milliseconds(10);
+			rtos_delay_milliseconds(1);
 		}
 	}
 }
@@ -90,6 +90,7 @@ static void store_sector(unsigned int addr, unsigned char* data)
 	addLogAdv(LOG_INFO, LOG_FEATURE_OTA, "%x", addr);
 	//HAL_FlashEraseSector(addr);
 	//HAL_FlashWrite((char *)data , SECTOR_SIZE, addr);
+	// do unprotect once for both erase and write
 	flash_protect_type_t protect_type = bk_flash_get_protect_type();
 	if(FLASH_PROTECT_NONE != protect_type)
 	{
@@ -114,18 +115,18 @@ int http_rest_post_flash(http_request_t* request, int startaddr, int maxaddr)
 
 	ADDLOG_DEBUG(LOG_FEATURE_OTA, "OTA post len %d", request->contentLength);
 
-	init_ota(startaddr);
-
 	if (request->contentLength >= 0)
 	{
 		towrite = request->contentLength;
 	}
 
-	if (writelen < 0 || (startaddr + writelen > maxaddr))
+	if (writelen < 0 || towrite <= 0 || startaddr < 0 || startaddr > maxaddr || towrite > maxaddr - startaddr)
 	{
-		ADDLOG_DEBUG(LOG_FEATURE_OTA, "ABORTED: %d bytes to write", writelen);
-		return http_rest_error(request, -20, "writelen < 0 or end > limit");
+		ADDLOG_DEBUG(LOG_FEATURE_OTA, "ABORTED: %d bytes to write", towrite);
+		return http_rest_error(request, -20, "invalid length, or end beyond maxaddr");
 	}
+
+	init_ota(startaddr);
 
 	do
 	{
@@ -230,13 +231,19 @@ static char* post_data = "";
 
 char* http_buf = (void*)0;
 
-void otarequest(const char* urlin)
+// Set once a fetch's thread is started. Every way the fetch ends restarts the
+// device (myhttpclientcallback, state 2), so it is never cleared; request->state
+// is no guide, being 0 both before a fetch and while it connects, and a second
+// fetch would reset the request under the first one's thread.
+static int http_ota_started = 0;
+
+int otarequest(const char* urlin)
 {
 	httprequest_t* request = &httprequest;
-	if(request->state == 1)
+	if(http_ota_started)
 	{
 		addLogAdv(LOG_INFO, LOG_FEATURE_OTA, "********************http in progress, not starting another");
-		return;
+		return -1;
 	}
 
 	strncpy(url, urlin, sizeof(url));
@@ -252,7 +259,7 @@ void otarequest(const char* urlin)
 		if(http_buf == (void*)0)
 		{
 			addLogAdv(LOG_INFO, LOG_FEATURE_OTA, "startrequest Malloc failed.");
-			return;
+			return -1;
 		}
 		memset(http_buf, 0, BUF_SIZE);
 	}
@@ -267,10 +274,16 @@ void otarequest(const char* urlin)
 	request->url = url;
 	request->method = HTTPCLIENT_GET;
 	request->timeout = 10000;
-	HTTPClient_Async_SendGeneric(request);
 	//+2 Updating ota_status to 0 as before.
 	OTA_ResetProgress();
 	OTA_IncrementProgress(1);
+	http_ota_started = 1;
+	if (HTTPClient_Async_SendGeneric(request) != 0){
+		http_ota_started = 0;
+		OTA_ResetProgress();
+		return -1;
+	}
+	return 0;
 }
 
 #endif

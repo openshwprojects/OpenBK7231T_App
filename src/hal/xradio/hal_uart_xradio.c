@@ -31,7 +31,12 @@ void HAL_UART_SendByte(byte b)
 
 int OBK_HAL_UART_Init(int baud, int parity, bool hwflowc, int txOverride, int rxOverride)
 {
-	if(isInit) return 1;
+	// The XR SDK divides by (baudRate << 4).
+	if(baud <= 0 || (uint32_t)baud > (UINT32_MAX >> 4))
+	{
+		ADDLOG_ERROR(LOG_FEATURE_PINS, "Invalid UART baud rate %d", baud);
+		return 0;
+	}
 	HAL_Status status = HAL_ERROR;
 	UART_InitParam param;
 	param.baudRate = baud;
@@ -39,6 +44,17 @@ int OBK_HAL_UART_Init(int baud, int parity, bool hwflowc, int txOverride, int rx
 	param.stopBits = UART_STOP_BITS_1;
 	param.parity = parity;
 	param.isAutoHwFlowCtrl = hwflowc;
+
+	// Reconfigure the active port without repeating console setup or RX registration.
+	if(isInit)
+	{
+		if(HAL_UART_SetConfig(uart, &param) != HAL_OK)
+		{
+			ADDLOG_ERROR(LOG_FEATURE_PINS, "HAL_UART_SetConfig error");
+			return 0;
+		}
+		return 1;
+	}
 
 	if(CFG_HasFlag(OBK_FLAG_USE_SECONDARY_UART))
 	{

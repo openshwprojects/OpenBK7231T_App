@@ -124,6 +124,14 @@ int b64_decode(const char *in, unsigned char *out, size_t outlen)
 		if (!b64_isvalidchar(in[i])) {
 			return 0;
 		}
+		/* '=' is only valid as padding in the last two positions */
+		if (in[i] == '=' && i + 2 < len) {
+			return 0;
+		}
+	}
+	/* "x=" padding is invalid: if the second-to-last char is '=', the last must be too */
+	if (len >= 2 && in[len-2] == '=' && in[len-1] != '=') {
+		return 0;
 	}
 
 	for (i=0, j=0; i<len; i+=4, j+=3) {

@@ -185,6 +185,7 @@ public:
 		sendPin = aSendPin;
 		our_us = 0;
 		our_ms = 0;
+		lastduty = -1;
 		resetsendqueue();
 	}
 	~myIRsend() { }
@@ -240,6 +241,8 @@ public:
 
 		HAL_PIN_PWM_Start(sendPin, freq);
 		//HAL_PIN_PWM_Update(sendPin, duty);
+		// force the ISR to write the output state again
+		lastduty = -1;
 	}
 
 	void resetsendqueue() {
@@ -272,6 +275,8 @@ public:
 
 	uint8_t sendPin;
 	uint32_t pwmduty;
+	// last duty written to the PWM by the ISR, so we only touch the hardware on a change
+	int32_t lastduty;
 
 	uint32_t our_ms;
 	float our_us;
@@ -341,7 +346,12 @@ extern "C" void DRV_IR_ISR(void* arg)
 				duty = 0;
 			}
 		}
-		HAL_PIN_PWM_Update(pIRsend->sendPin, duty);
+		// HAL_PIN_PWM_Update is slow (float maths + PWM register writes), so do not call it
+		// every 50us tick - that made the timer ISR run at ~74us instead of 50us on BK7231T
+		if ((int32_t)duty != pIRsend->lastduty) {
+			pIRsend->lastduty = (int32_t)duty;
+			HAL_PIN_PWM_Update(pIRsend->sendPin, duty);
+		}
 	}
 
 	// is someone really wants rx and TX at the same time, then allow it.
@@ -849,7 +859,20 @@ extern "C" void DRV_IR_RunFrame() {
 					MQTT_PublishMain_StringString("RESULT", out, OBK_PUBLISH_FLAG_FORCE_REMOVE_GET);
 				}
 
-				if (results.decode_type != decode_type_t::UNKNOWN) {
+				if (results.decode_type == decode_type_t::UNKNOWN) {
+					// Generic/raw remotes (NRZ-encoded, no registered decoder - e.g. AEG/
+					// Electrolux Hob2Hood) always decode as UNKNOWN and previously had no
+					// event at all, so addEventHandler2/3 could never hook them. Fire a
+					// dedicated event carrying the same hash already shown in the log/MQTT
+					// (resultToHexidecimal() / results.value) when OBK_FLAG_IR_ALLOW_UNKNOWN
+					// is enabled, so e.g. "addEventHandler2 IR_UNKNOWN 0xE208293C 0 <cmd>"
+					// works directly from scripts.
+					uint32_t counter_in = ir_counter;
+					EventHandlers_FireEvent2(CMD_EVENT_IR_UNKNOWN, (int)results.value, 0);
+					uint32_t counter_dur = ((ir_counter - counter_in) * 50) / 1000;
+					ADDLOG_DEBUG(LOG_FEATURE_IR, (char *)"IR fire event took %dms", counter_dur);
+				}
+				else {
 					snprintf(out, sizeof(out), "%X", results.command);
 					int tgType = 0;
 					switch (results.decode_type)
