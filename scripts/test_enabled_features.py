@@ -105,8 +105,18 @@ class CatalogueTests(unittest.TestCase):
         doc = render(rows, "1.2.3", "abcdef")
         self.assertEqual(doc.count("MQTT"), 1)
         self.assertIn("A (default)<br>B (default)", doc)
-        self.assertIn("| C (default) | Berry | NTP |", doc)
-        self.assertEqual(doc.count("NTP"), 2)
+        self.assertIn("| C (default) | Berry | [NTP] |", doc)
+        self.assertEqual(doc.count("[NTP]:"), 1)
+
+    def test_driver_links_preserve_unknown_drivers_and_snapshot_comparison(self):
+        rows = [dict(platform="A", variant="default", drivers=["IR_Proxy", "Example"], features=[])]
+        matrix = render_matrix(rows)
+        self.assertIn("| A (default) | – | [IR_Proxy], Example |", matrix)
+        self.assertIn("[IR_Proxy]: https://github.com/openshwprojects/OpenBK7231T_App/"
+                      "blob/main/docs/drivers.md#driver-ir_proxy", matrix)
+        guide = "<!-- driver-matrix -->\n" + matrix + "\n<!-- /driver-matrix -->"
+        self.assertTrue(snapshot_matches(rows, guide))
+        self.assertFalse(snapshot_matches(rows, guide.replace("[IR_Proxy]", "[IR]")))
 
     def test_snapshot_compares_only_the_matrix(self):
         rows = [dict(platform="A", variant="default", drivers=["NTP"], features=["MQTT"], files=["a.bin"])]

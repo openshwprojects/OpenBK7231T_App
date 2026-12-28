@@ -7,6 +7,7 @@ from pathlib import Path
 
 SOURCE = Path("src/driver/drv_main.c")
 WORKFLOW = Path(".github/workflows/workflow.yaml")
+DRIVER_DOCS = "https://github.com/openshwprojects/OpenBK7231T_App/blob/main/docs/drivers.md"
 FEATURES = {
     "MQTT": "ENABLE_MQTT",
     "HA": "ENABLE_HA_DISCOVERY",
@@ -150,6 +151,12 @@ def render_matrix(rows):
         label = f"{row['platform']} ({row['variant']})"
         groups.setdefault((features, drivers), []).append(label)
 
+    # Use absolute reference links so downloaded catalogues and job summaries work too.
+    docs = Path("docs/drivers.md")
+    text = docs.read_text(encoding="utf-8") if docs.is_file() else ""
+    anchors = set(re.findall(r'<a name="driver-(\w+)">', text))
+    linked = {name for row in rows for name in row["drivers"] if name.lower() in anchors}
+
     lines = []
     if common:
         lines.extend([f"**Included in every build** — {', '.join(sorted(common))}", ""])
@@ -157,7 +164,12 @@ def render_matrix(rows):
                   "DHT is built in where listed.", "",
                   "| Build (variant) | Additional features | Drivers |", "| --- | --- | --- |"])
     for (features, drivers), labels in groups.items():
-        lines.append(f"| {'<br>'.join(labels)} | {', '.join(features) or '–'} | {', '.join(drivers)} |")
+        names = ", ".join(f"[{name}]" if name in linked else name for name in drivers)
+        lines.append(f"| {'<br>'.join(labels)} | {', '.join(features) or '–'} | {names} |")
+    if linked:
+        lines.append("")
+        for name in sorted(linked, key=str.lower):
+            lines.append(f"[{name}]: {DRIVER_DOCS}#driver-{name.lower()}")
 
     return "\n".join(lines)
 
@@ -176,6 +188,8 @@ def snapshot_matches(rows, guide):
 
     common = set()
     table = []
+    # Reference definitions follow the table and do not describe build capabilities.
+    matrix = re.sub(r"(?m)^[ \t]*\[\w+\]:[ \t]+\S+[ \t]*\r?$", "", matrix)
     for line in matrix.strip().splitlines():
         # Ignore inline code and emphasis without altering underscores in driver names.
         line = re.sub(r"(`+|\*+)(.+?)\1", r"\2", line.strip())
@@ -199,7 +213,7 @@ def snapshot_matches(rows, guide):
 
     expected = {(row["platform"], row["variant"]): row for row in rows}
     for builds_cell, features_cell, drivers_cell in table[2:]:
-        drivers = names(drivers_cell)
+        drivers = names(re.sub(r"\[(\w+)\]", r"\1", drivers_cell))
         features = common | (set() if features_cell in ("–", "-") else names(features_cell))
         for label in re.split(r"<br\s*/?>", builds_cell, flags=re.I):
             match = re.fullmatch(r"\s*([^\s()]+)\s*\(\s*([^\s()]+)\s*\)\s*", label)
