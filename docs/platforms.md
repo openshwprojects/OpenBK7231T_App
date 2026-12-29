@@ -1,12 +1,12 @@
 | Platform                                                | Family         | GPIO | WPA3 | OTA     | GPIO IRQ | UART | PWM  | ADC | Deep sleep | WDT | SPI LED | IR  |  BT  |
 |---------------------------------------------------------|----------------|------|------|---------|----------|------|------|-----|------------|-----|---------|-----|------|
-| BK7231T                                                 | Beken          | ✅   | ✅¹² | ✅     | ✅       | ✅   | ✅  | ✅  | ✅         | ✅  | ✅¹²   | ✅  | ❌  |
-| BK7231N                                                 | Beken          | ✅   | ✅¹² | ✅     | ✅       | ✅   | ✅  | ✅  | ✅         | ✅  | ✅     | ✅  | ✅  |
+| BK7231T                                                 | Beken          | ✅   | ✅¹¹ | ✅     | ✅       | ✅   | ✅  | ✅  | ✅         | ✅  | ✅¹¹   | ✅  | ❌  |
+| BK7231N                                                 | Beken          | ✅   | ✅¹¹ | ✅     | ✅       | ✅   | ✅  | ✅  | ✅         | ✅  | ✅     | ✅  | ✅  |
 | BK7231S<br>BK7231U                                      | Beken          | ✅   | ✅   | ✅¹    | ✅       | ✅   | ✅  | ✅  | ✅         | ✅  | ✅     | ✅  | ❌  |
 | BK7236                                                  | Beken          | ✅   | ✅   | ✅     | ✅       | ✅   | ✅  | ✅  | ✅         | ✅  | ✅     | ✅  | ❌  |
 | BK7238                                                  | Beken          | ✅   | ✅   | ✅     | ✅       | ✅   | ✅  | ✅  | ✅         | ✅  | ✅     | ✅  | ✅  |
 | BK7239N                                                 | Beken          | ✅   | ✅   | ✅     | ✅       | ✅   | ✅  | ✅  | ✅         | ✅  | ✅     | ✅  | ❌  |
-| BK7252                                                  | Beken          | ✅   | ✅   | ⚠️¹'¹⁴ | ✅       | ✅   | ✅  | ✅  | ✅         | ✅  | ✅     | ✅  | ❌  |
+| BK7252                                                  | Beken          | ✅   | ✅   | ⚠️¹'¹³ | ✅       | ✅   | ✅  | ✅  | ✅         | ✅  | ✅     | ✅  | ❌  |
 | BK7252N                                                 | Beken          | ✅   | ✅   | ✅     | ✅       | ✅   | ✅  | ✅  | ✅         | ✅  | ✅     | ✅  | ❓  |
 | XR809                                                   | XRadio         | ✅   | ❌   | ✅     | ✅       | ✅   | ✅⁸ | ✅  | ✅         | ✅  | ❓     | ❓⁹ | ➖  |
 | XR806                                                   | XRadio         | ✅   | ✅   | ✅     | ✅       | ✅   | ✅⁸ | ✅  | ✅         | ✅  | ✅     | ✅  | ❌  |
@@ -15,8 +15,8 @@
 | W800/W801                                               | Winner Micro   | ✅   | ❌   | ✅     | ✅       | ✅   | ✅  | ✅  | ❌         | ✅  | ✅     | ✅  | ❌  |
 | W600/W601                                               | Winner Micro   | ✅   | ❌   | ✅     | ✅       | ✅   | ✅  | ✅  | ❌         | ✅  | ✅⁶    | ❓⁹ | ➖  |
 | LN882H                                                  | Lightning Semi | ✅   | ✅   | ✅⁴    | ✅       | ✅   | ✅  | ✅  | ❌         | ✅  | ✅     | ✅  | ✅  |
-| ESP8266<br>ESP8285                                      | Espressif      | ✅   | ⚠️¹³ | ✅²'⁴  | ✅       | ✅   | ✅⁷ | ❌  | ❗️         | ✅  | ➖     | ❓⁹ | ➖  |
-| ESP32<br>-C2<br>-C3<br>-C5<br>-C6<br>-C61<br>-S2<br>-S3 | Espressif      | ✅   | ⚠️¹³ | ✅⁴    | ✅       | ✅   | ✅  | ❓  | ✅¹⁰       | ✅  | ✅     | ❓⁹ | ❌  |
+| ESP8266<br>ESP8285                                      | Espressif      | ✅   | ⚠️¹² | ✅²'⁴  | ✅       | ✅   | ✅⁷ | ❌  | ❗️         | ✅  | ➖     | ❓⁹ | ➖  |
+| ESP32<br>-C2<br>-C3<br>-C5<br>-C6<br>-C61<br>-S2<br>-S3 | Espressif      | ✅   | ⚠️¹² | ✅⁴    | ✅       | ✅   | ✅  | ❓  | ✅¹⁰       | ✅  | ✅     | ❓⁹ | ❌  |
 | TR6260                                                  | Transa Semi    | ✅   | ❌   | ✅⁴    | ✅       | ❌   | ✅⁸ | ❌  | ❌         | ✅  | ➖     | ⚠️⁹ | ➖  |
 | RTL8711AM (Ameba1)                                      | Realtek        | ✅   | ❗️   | ✅⁴    | ✅       | ✅   | ✅⁸ | ❌  | ❌         | ✅  | ✅     | ❓⁶ | ➖  |
 | RTL8710B (AmebaZ)                                       | Realtek        | ✅   | ✅   | ✅⁴    | ✅       | ✅   | ✅⁸ | ❌  | ❌         | ✅  | ✅     | ✅⁶ | ➖  |
@@ -24,7 +24,7 @@
 | RTL8720D (AmebaD)<br>RTL872xCSM<br>RTL8720CS (AmebaCS)  | Realtek        | ✅   | ✅   | ✅⁴    | ✅       | ✅   | ✅⁸ | ❌  | ❌         | ✅  | ✅     | ✅  | ✅  |
 | RTL8721DA<br>RTL8711DAF (AmebaDplus)                    | Realtek        | ✅   | ✅   | ✅     | ✅       | ✅   | ✅  | ❌  | ❌         | ✅  | ✅     | ✅  | ✅  |
 | RTL8720E<br>RTL8710ECF (AmebaLite)                      | Realtek        | ✅   | ✅   | ✅     | ✅       | ✅   | ✅  | ❌  | ❌         | ✅  | ✅     | ✅  | ❓  |
-| ECR6600                                                 | ESWIN          | ✅   | ✅   | ✅     | ✅       | ✅   | ✅⁸ | ❗️  | ❗️¹¹       | ✅  | ➖     | ❓  | ❌  |
+| ECR6600                                                 | ESWIN          | ✅   | ✅   | ✅     | ✅       | ✅   | ✅⁸ | ❗️  | ✅¹⁰       | ✅  | ➖     | ❓  | ❌  |
 | TXW81X                                                  | Taixin         | ✅   | ❌   | ❗️     | ❓       | ❌   | ❌  | ❌  | ❌         | ❓  | ❌     | ❌  | ➖  |
 | RDA5981                                                 | RDA            | ✅   | ❌   | ✅     | ✅       | ✅   | ✅  | ❌  | ❌         | ✅  | ➖     | ❌  | ➖  |
 | LN8825B                                                 | Lightning Semi | ✅   | ❌   | ✅     | ✅       | ❌   | ✅  | ✅  | ❌         | ✅  | ❌     | ✅  | ➖  |
@@ -51,7 +51,6 @@
 ⁸ Be careful with pin assignments, some PWM channels overlap<br>
 ⁹ Receive only<br>
 ¹⁰ Timer sleep only, no GPIO wakeup<br>
-¹¹ After waking up device will refuse to connect to WiFi until power cycled<br>
-¹² Only in _ALT builds<br>
-¹³ Must be manually enabled (CONFIG_ESP8266_WIFI_ENABLE_WPA3_SAE/CONFIG_ESP_WIFI_ENABLE_WPA3_SAE to y in sdkconfig.defaults)<br>
-¹⁴ OTA on Tuya BK7252 is not supported (stock bootloader won't do anything, custom won't encrypt main partition on unpack, bricking it)<br>
+¹¹ Only in _ALT builds<br>
+¹² Must be manually enabled (CONFIG_ESP8266_WIFI_ENABLE_WPA3_SAE/CONFIG_ESP_WIFI_ENABLE_WPA3_SAE to y in sdkconfig.defaults)<br>
+¹³ OTA on Tuya BK7252 is not supported (stock bootloader won't do anything, custom won't encrypt main partition on unpack, bricking it)<br>
