@@ -76,17 +76,17 @@ static void ECR6600_DeepSleepTask(void *arg)
 	}
 
 	os_msleep(ECR6600_DEEPSLEEP_SETTLE_MS);
-	if (!psm_check_single_device_idle(PSM_DEVICE_WIFI_STA) ||
-		!psm_check_single_device_idle(PSM_DEVICE_WIFI_AP) ||
-		!psm_check_single_device_idle(PSM_DEVICE_BLE)) {
-		ADDLOG_ERROR(LOG_FEATURE_CMD,
-			"ECR6600 deep sleep: PSM radio user is still busy; aborting");
-		goto abort;
-	}
 	wifiStatus = wifi_get_sta_status();
 	if (wifiStatus != STA_STATUS_STOP && wifiStatus != STA_STATUS_DISCON) {
 		ADDLOG_ERROR(LOG_FEATURE_CMD,
 			"ECR6600 deep sleep: WiFi reconnected during preparation; aborting");
+		goto abort;
+	}
+
+	if (!psm_check_single_device_idle(PSM_DEVICE_WIFI_AP) ||
+		!psm_check_single_device_idle(PSM_DEVICE_BLE)) {
+		ADDLOG_ERROR(LOG_FEATURE_CMD,
+			"ECR6600 deep sleep: AP or BLE PSM user is still busy; aborting");
 		goto abort;
 	}
 	/* The SDK enables GPIO17 as a wake source by default. */
@@ -97,6 +97,8 @@ static void ECR6600_DeepSleepTask(void *arg)
 	}
 	psm_wake_clear_trigger_level();
 	psm_set_wifi_status(PSM_OFF_LINE);
+	/* The SDK can leave STA marked active after disable_network. */
+	psm_set_device_status(PSM_DEVICE_WIFI_STA, PSM_DEVICE_STATUS_IDLE);
 
 	{
 		unsigned int rtcTicks = sleepSeconds * 32768U;
@@ -112,7 +114,8 @@ static void ECR6600_DeepSleepTask(void *arg)
 		ADDLOG_INFO(LOG_FEATURE_CMD,
 			"ECR6600 deep sleep: RTC alarm armed (0x%08X); entering sleep",
 			rtcAlarm);
-		os_msleep(20);
+		/* Allow the alarm log and a concurrent status line to drain at 115200. */
+		os_msleep(50);
 		ECR6600_EnterDeepSleep();
 	}
 
