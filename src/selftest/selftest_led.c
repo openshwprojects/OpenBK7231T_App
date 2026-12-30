@@ -372,8 +372,16 @@ void Test_LEDDriver_Palette() {
 	PIN_SetPinRoleForPinIndex(9, IOR_PWM);
 	PIN_SetPinChannelForPinIndex(9, 3);
 
+	char color[8];
 	CMD_ExecuteCommand("SPC 0 FF00FF", 0);
-
+	LED_SetColorByIndex(0);
+	LED_GetBaseColorString(color);
+	SELFTEST_ASSERT(!strcmp(color, "FF00FF"));
+	// Restore the default first entry for subsequent tests.
+	CMD_ExecuteCommand("SPC 0 FF0000", 0);
+	LED_SetColorByIndex(0);
+	LED_GetBaseColorString(color);
+	SELFTEST_ASSERT(!strcmp(color, "FF0000"));
 }
 unsigned short sim_smChannels[5];
 void Simulator_StoreBP5758DColor(unsigned short *data) {
