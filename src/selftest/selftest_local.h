@@ -76,6 +76,10 @@ bool Float_EqualsEpsilon(float a, float b, float epsilon);
 
 const char *va(const char *fmt, ...);
 
+void SIM_ClearAndPrepareForMQTTTesting(const char *clientName, const char *groupName);
+void Test_Berry(void);
+void Test_Http_LED(void);
+void Test_TuyaMCU_TH08(void);
 void Test_Battery();
 void Test_Flash_Search();
 void Test_JSON_Lib();
@@ -105,6 +109,7 @@ void Test_NTP();
 void Test_TIME_DST();
 void Test_TIME_SunsetSunrise();
 void Test_MQTT();
+void Test_MQTT_CallbackLifecycle();
 void Test_Tasmota();
 void Test_Backlog();
 void Test_EnergyMeter();

@@ -348,10 +348,14 @@ void HAL_AttachInterrupt(int pinIndex, OBKInterruptType mode, OBKInterruptHandle
 }
 
 void HAL_DetachInterrupt(int pinIndex) {
-	if (g_handlers[pinIndex] == 0) {
-		return; // already removed;
-	}
+	uint32_t base = GetBaseForPin(pinIndex);
+	gpio_pin_t pin = GetGPIOForPin(pinIndex);
+
+	// order matters: stop the source, clear possible pending flag, then drop the handler
+	hal_gpio_pin_it_en(base, pin, HAL_DISABLE);
+	hal_gpio_pin_clr_it_flag(base, pin);
 	g_handlers[pinIndex] = 0;
+	// NVIC stays enabled: other pins of the same port may still use it
 }
 
 #else

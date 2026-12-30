@@ -154,5 +154,9 @@
 {
 "title": "[Tongou TOVTH-216WTTDA MCB with BK7231N CB2S with Enum types](https://www.elektroda.com/rtvforum/topic4147513.html)",
 "file": "autoexecs/tongou_tuyamcu_enums.bat"
+},
+{
+"title": "[Catit Pixi Smart Feeder 43752 with WBR3 (RTL8720CF): portion counting by interrupt, jam recovery, schedule and settings stored in LittleFS](https://www.elektroda.com/rtvforum/topic4190006.html)",
+"file": "autoexecs/catit_pixi_feeder.bat"
 }
 ]

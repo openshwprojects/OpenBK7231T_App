@@ -330,6 +330,7 @@ static commandResult_t CMD_PowerSave(const void* context, const char* cmd, const
 		psm_set_psm_enable(1);
 		PSM_SLEEP_SET(MODEM_SLEEP_EN);
 		if(bOn >= 2) PSM_SLEEP_SET(WFI_SLEEP_EN);
+		else PSM_SLEEP_CLEAR(WFI_SLEEP_EN);
 		PSM_SLEEP_CLEAR(LIGHT_SLEEP_EN);
 	}
 	else
@@ -393,7 +394,9 @@ static commandResult_t CMD_DeepSleep(const void* context, const char* cmd, const
 
 	timeMS = Tokenizer_GetArgInteger(0);
 
+#if !PLATFORM_ECR6600
 	HAL_DisconnectFromWifi();
+#endif
 #if defined(PLATFORM_BEKEN) && !defined(PLATFORM_BEKEN_NEW)
 	// It requires a define in SDK file:
 	// OpenBK7231T\platforms\bk7231t\bk7231t_os\beken378\func\include\manual_ps_pub.h
@@ -438,22 +441,23 @@ static commandResult_t CMD_DeepSleep(const void* context, const char* cmd, const
 	};
 	HBN_Mode_Enter(&cfg);
 #elif PLATFORM_ECR6600
-	//unsigned int sleep_time;
-	//if(timeMS < 1000)
-	//{
-	//	sleep_time = 1;
-	//}
-	//else
-	//{
-	//	sleep_time = (timeMS + 1000 - 1) / 1000;
-	//}
-	// not working
-	//psm_set_deep_sleep(sleep_time);
-	// not working
-	//psm_enter_sleep(DEEP_SLEEP);
-	// this works fine, but wifi will not receive anything after waking up, and only full power cycle will fix it up.
-	drv_rtc_set_alarm_relative(timeMS * 1000 * 33);
-	psm_enter_deep_sleep();
+	// The SDK reduces relative RTC alarms modulo one day.
+	if (timeMS <= 0 || timeMS >= 86400) {
+		ADDLOG_ERROR(LOG_FEATURE_CMD,
+			"ECR6600 DeepSleep requires 1..86399 seconds");
+		return CMD_RES_BAD_ARGUMENT;
+	}
+
+	if (!HAL_ECR6600_ScheduleDeepSleep((unsigned int)timeMS)) {
+		ADDLOG_ERROR(LOG_FEATURE_CMD,
+			"ECR6600 deep sleep is already pending or could not be scheduled");
+		return CMD_RES_ERROR;
+	}
+
+	ADDLOG_INFO(LOG_FEATURE_CMD,
+		"ECR6600 deep sleep scheduled for %u seconds",
+		(unsigned int)timeMS);
+	return CMD_RES_OK;
 #elif PLATFORM_GD32VW553
 	delay_ms(50);
 	wifi_netlink_wifi_close();
@@ -561,7 +565,10 @@ static commandResult_t CMD_Flags(const void* context, const char* cmd, const cha
 static commandResult_t CMD_HTTPOTA(const void* context, const char* cmd, const char* args, int cmdFlags) {
 
 	if (args && *args) {
-		OTA_RequestDownloadFromHTTP(args);
+		// Not started - a download already under way, say - is not "OK".
+		if (OTA_RequestDownloadFromHTTP(args) != 0) {
+			return CMD_RES_ERROR;
+		}
 	}
 	else {
 		ADDLOG_INFO(LOG_FEATURE_CMD, "Command requires 1 argument");

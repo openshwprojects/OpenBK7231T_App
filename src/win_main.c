@@ -210,7 +210,9 @@ void Win_DoUnitTests()
 	SELFTEST_ASSERT(PIN_ParsePinRoleName("Btn_pd_n") == IOR_Button_pd_n);
 	SELFTEST_ASSERT(PIN_ParsePinRoleName("TglChanOnTgl_pd") == IOR_ToggleChannelOnToggle_pd);
 
-	//Test_Shutters();
+#if ENABLE_DRIVER_SHUTTERS
+	Test_Shutters();
+#endif
 	Test_TuyaMCU_TH08();
 	Test_ButtonEvents();
 	Test_Command_If();
@@ -280,10 +282,7 @@ void Win_DoUnitTests()
 	Test_Demo_ExclusiveRelays();
 	Test_MultiplePinsOnChannel();
 	Test_Flags();
-#ifndef LINUX
-	// TODO: fix on Linux
 	Test_DHT();
-#endif
 	Test_Tasmota();
 	Test_NTP();
 	Test_TIME_DST();
@@ -304,6 +303,9 @@ void Win_DoUnitTests()
 	Test_Http();
 	Test_Http_LED();
 	Test_DeviceGroups();
+#if ENABLE_MQTT
+	Test_MQTT_CallbackLifecycle();
+#endif
 
 	// Just to be sure
 	// Must be last step
@@ -380,7 +382,10 @@ const char *va(const char *fmt, ...)
 #if !ENABLE_SDL_WINDOW
 bool SIM_ReadDHT11(int pin, byte *data)
 {
-	return false;
+	// Match the default 19 C, 67% RH sample from Controller_DHT11.
+	static const byte sample[] = { 67, 0, 19, 0, 0 };
+	memcpy(data, sample, sizeof(sample));
+	return true;
 }
 void Sim_SendFakeBL0942Packet(float v, float c, float p)
 {
@@ -720,9 +725,9 @@ void close_ota()
 	return;
 }
 
-void otarequest(const char *urlin)
+int otarequest(const char *urlin)
 {
-	return;
+	return 0;
 }
 
 #endif

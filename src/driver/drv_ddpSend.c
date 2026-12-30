@@ -161,7 +161,7 @@ void DDP_SetHeader(byte *data, int pixelSize, int bytesCount) {
 	data[9] = (byte)(bytesCount & 0xFF);        // LSB
 }
 // startDriver DDPSend
-// DDP_Send 192.168.0.226 3 0 FF000000
+// DDP_Send 192.168.0.226 3 0 FF0000
 commandResult_t DDP_Send(const void* context, const char* cmd, const char* args, int cmdFlags) {
 	Tokenizer_TokenizeString(args, TOKENIZER_ALLOW_QUOTES | TOKENIZER_DONT_EXPAND);
 	if (Tokenizer_GetArgsCount() < 1) {
@@ -195,10 +195,10 @@ void DRV_DDPSend_Init()
 		addLogAdv(LOG_ERROR, LOG_FEATURE_HTTP, "DRV_DDPSend_Init: failed to do socket");
 		return;
 	}
-	//cmddetail:{"name":"DDP_Send","args":"IP host pixelsize delay pData",
-	//cmddetail:"descr":"",
+	//cmddetail:{"name":"DDP_Send","args":"IPv4 pixelSize delayMs hexData",
+	//cmddetail:"descr":"Sends a DDP frame to UDP port 4048. Use 3 bytes per RGB pixel or 4 per RGBW pixel. Set the delay in milliseconds to 0 for immediate transmission. Supply the pixel bytes as one continuous hexadecimal string.",
 	//cmddetail:"fn":"DDP_Send","file":"driver/drv_ddpSend.c","requires":"",
-	//cmddetail:"examples":""}
+	//cmddetail:"examples":"DDP_Send 192.168.0.226 3 0 FF0000"}
 	CMD_RegisterCommand("DDP_Send", DDP_Send, NULL);
 }
 

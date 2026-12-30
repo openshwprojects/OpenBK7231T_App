@@ -10,9 +10,14 @@ void Test_MQTT_Get_Relay() {
 	PIN_SetPinRoleForPinIndex(24, IOR_Relay);
 	PIN_SetPinChannelForPinIndex(24, 1);
 
-	SIM_ClearMQTTHistory();
-
-
+	for (int state = 1; state >= 0; state--) {
+		const char *value = state ? "1" : "0";
+		SIM_SendFakeMQTT("myTestDevice/1/set", value);
+		SIM_ClearMQTTHistory();
+		SIM_SendFakeMQTT("myTestDevice/1/get", "");
+		SELFTEST_ASSERT_HAD_MQTT_PUBLISH_STR("myTestDevice/1/get", value, false);
+		SELFTEST_ASSERT_PIN_BOOLEAN(24, state);
+	}
 }
 void Test_MQTT_Get_LED_EnableAll() {
 	SIM_ClearOBK(0);

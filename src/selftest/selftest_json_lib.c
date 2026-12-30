@@ -23,7 +23,24 @@ void Test_JSON_Lib() {
 	msg = cJSON_PrintUnformatted(root);
 	cJSON_Delete(root);
 
+	SELFTEST_ASSERT(msg != NULL);
+	if (!msg) {
+		return;
+	}
+	root = cJSON_Parse(msg);
 	free(msg);
+	SELFTEST_ASSERT(root != NULL);
+	if (!root) {
+		return;
+	}
+	stats = cJSON_GetObjectItemCaseSensitive(root, "consumption_daily");
+	SELFTEST_ASSERT(cJSON_IsArray(stats));
+	SELFTEST_ASSERT(cJSON_GetArraySize(stats) == 4);
+	for (i = 0; i < 4; i++) {
+		cJSON *item = cJSON_GetArrayItem(stats, i);
+		SELFTEST_ASSERT(cJSON_IsNumber(item) && (float)item->valuedouble == dailyStats[i]);
+	}
+	cJSON_Delete(root);
 }
 
 
