@@ -3,6 +3,8 @@
 
 #include "../new_common.h"
 
+#define MAX_DGR_PACKET 128
+
 #define DGR_SHARE_POWER				1
 #define DGR_SHARE_LIGHT_BRI			2
 #define DGR_SHARE_LIGHT_FADE		4
