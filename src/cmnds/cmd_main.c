@@ -330,6 +330,7 @@ static commandResult_t CMD_PowerSave(const void* context, const char* cmd, const
 		psm_set_psm_enable(1);
 		PSM_SLEEP_SET(MODEM_SLEEP_EN);
 		if(bOn >= 2) PSM_SLEEP_SET(WFI_SLEEP_EN);
+		else PSM_SLEEP_CLEAR(WFI_SLEEP_EN);
 		PSM_SLEEP_CLEAR(LIGHT_SLEEP_EN);
 	}
 	else
