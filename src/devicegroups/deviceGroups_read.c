@@ -118,7 +118,10 @@ int DGR_Parse(const byte *data, int len, dgrDevice_t *dev, struct sockaddr *addr
 			byte sLen = MSG_ReadByte(&msg);
 			// DevGroupSend 193=Tst
 			// Gives sLen 4
-			if(type == DGR_ITEM_COMMAND) {
+			if (sLen > msg.totalSize - msg.position) {
+				return -1;
+			}
+			if (type == DGR_ITEM_COMMAND && sLen && msg.data[msg.position + sLen - 1] == 0) {
 				const char *cmd = MSG_GetStringPointerAtCurrentPosition(&msg);
 				addLogAdv(LOG_DEBUG, LOG_FEATURE_DGR,"DGR_ITEM_COMMAND: %s",cmd);
 			}

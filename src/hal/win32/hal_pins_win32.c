@@ -18,12 +18,14 @@ int g_simulatedPinStates[PLATFORM_GPIO_MAX];
 int g_simulatedPWMs[PLATFORM_GPIO_MAX];
 simulatedPinMode_t g_pinModes[PLATFORM_GPIO_MAX];
 int g_simulatedADCValues[PLATFORM_GPIO_MAX];
+static OBKInterruptHandler g_simulatedInterruptHandlers[PLATFORM_GPIO_MAX];
 
 void SIM_Hack_ClearSimulatedPinRoles() {
 	memset(g_simulatedPinStates, 0, sizeof(g_simulatedPinStates));
 	memset(g_simulatedPWMs, 0, sizeof(g_simulatedPWMs));
 	memset(g_pinModes, 0, sizeof(g_pinModes));
 	memset(g_simulatedADCValues, 0, sizeof(g_simulatedADCValues));
+	memset(g_simulatedInterruptHandlers, 0, sizeof(g_simulatedInterruptHandlers));
 }
 
 static int adcToGpio[] = {
@@ -238,10 +240,17 @@ unsigned int HAL_GetGPIOPin(int index) {
 }
 
 void HAL_AttachInterrupt(int pinIndex, OBKInterruptType mode, OBKInterruptHandler function) {
-
+	if (pinIndex >= 0 && pinIndex < PLATFORM_GPIO_MAX)
+		g_simulatedInterruptHandlers[pinIndex] = function;
 }
 void HAL_DetachInterrupt(int pinIndex) {
+	if (pinIndex >= 0 && pinIndex < PLATFORM_GPIO_MAX)
+		g_simulatedInterruptHandlers[pinIndex] = NULL;
+}
 
+void SIM_TriggerPinInterrupt(int pinIndex) {
+	if (pinIndex >= 0 && pinIndex < PLATFORM_GPIO_MAX && g_simulatedInterruptHandlers[pinIndex])
+		g_simulatedInterruptHandlers[pinIndex](pinIndex);
 }
 
 

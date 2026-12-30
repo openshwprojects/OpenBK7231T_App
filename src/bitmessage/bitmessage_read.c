@@ -18,26 +18,22 @@ int MSG_SkipBytes(bitMessage_t *msg, int c) {
 	return c;
 }
 int MSG_ReadString(bitMessage_t *msg, char *out, int outBufferSize) {
-	const char *start;
-	int len;
+	int len = 0;
 
-	start = (const char*)(msg->data + msg->position);
-	len = 0;
-	while(1) {
-		if(msg->position >= msg->totalSize) {
-			return -1;
+	if (!msg || !out || outBufferSize <= 0) {
+		return -1;
+	}
+	while (len < outBufferSize && len < msg->totalSize - msg->position) {
+		if (msg->data[msg->position + len] == 0) {
+			memcpy(out, msg->data + msg->position, len + 1);
+			msg->position += len + 1;
+			return len;
 		}
-		if(msg->data[msg->position] == 0) {
-			msg->position++;
-			break;
-		}
-		msg->position++;
 		len++;
-	} 
-	
-	strcpy_safe(out, start,outBufferSize);
-	out[len] = 0;
-	return strlen(out);
+	}
+	// Reject incomplete or oversized names without consuming a partial field.
+	out[0] = 0;
+	return -1;
 }
 unsigned short MSG_ReadU16(bitMessage_t *msg) {
 	byte *p;

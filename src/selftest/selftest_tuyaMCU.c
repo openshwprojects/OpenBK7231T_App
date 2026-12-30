@@ -242,6 +242,63 @@ void Test_TuyaMCU_DP22() {
 	SELFTEST_ASSERT_CHANNEL(11, 0);
 	SELFTEST_ASSERT_CHANNEL(12, 0);
 }
+
+static bool Test_TuyaMCU_UARTContainsFrame(const byte* frame, int frameLength) {
+	int dataSize = SIM_UART_GetDataSize();
+	int start;
+	for (start = 0; start <= dataSize - frameLength; start++) {
+		int i;
+		for (i = 0; i < frameLength; i++) {
+			if (SIM_UART_GetByte(start + i) != frame[i]) {
+				break;
+			}
+		}
+		if (i == frameLength) {
+			return true;
+		}
+	}
+	return false;
+}
+
+static void Test_TuyaMCU_LEDStateEcho() {
+	static const byte powerOnFrame[] = { 0x55, 0xAA, 0x00, 0x06, 0x00, 0x05, 0x14, 0x01, 0x00, 0x01, 0x01, 0x21 };
+	static const byte powerOffFrame[] = { 0x55, 0xAA, 0x00, 0x06, 0x00, 0x05, 0x14, 0x01, 0x00, 0x01, 0x00, 0x20 };
+
+	SIM_ClearAndPrepareForMQTTTesting("TuyaLED", "bekens");
+	SIM_UART_InitReceiveRingBuffer(2048);
+	CMD_ExecuteCommand("startDriver TuyaMCU", 0);
+	CMD_ExecuteCommand("tuyaMcu_setupLED 24 1 20", 0);
+
+	// Establish a known prior MCU power state so the parent revision's echo is observable.
+	CMD_ExecuteCommand("led_enableAll 1", 0);
+	CMD_ExecuteCommand("led_enableAll 0", 0);
+	SIM_ClearUART();
+	SIM_ClearMQTTHistory();
+
+	// MCU reports power on. Apply it to the LED without echoing DPID 20 back.
+	CMD_ExecuteCommand("uartFakeHex 55AA03070005140100010125", 0);
+	Sim_RunFrames(100, false);
+	SELFTEST_ASSERT(LED_GetEnableAll() == 1);
+	SELFTEST_ASSERT_HAD_MQTT_PUBLISH_STR("TuyaLED/led_enableAll/get", "1", false);
+	SELFTEST_ASSERT(!Test_TuyaMCU_UARTContainsFrame(powerOnFrame, sizeof(powerOnFrame)));
+	SELFTEST_ASSERT(!Test_TuyaMCU_UARTContainsFrame(powerOffFrame, sizeof(powerOffFrame)));
+
+	// A later MCU change is also authoritative and must not produce another echo.
+	SIM_ClearMQTTHistory();
+	CMD_ExecuteCommand("uartFakeHex 55AA03070005140100010024", 0);
+	Sim_RunFrames(100, false);
+	SELFTEST_ASSERT(LED_GetEnableAll() == 0);
+	SELFTEST_ASSERT_HAD_MQTT_PUBLISH_STR("TuyaLED/led_enableAll/get", "0", false);
+	SELFTEST_ASSERT(!Test_TuyaMCU_UARTContainsFrame(powerOnFrame, sizeof(powerOnFrame)));
+	SELFTEST_ASSERT(!Test_TuyaMCU_UARTContainsFrame(powerOffFrame, sizeof(powerOffFrame)));
+
+	// A local LED change still sends the expected power command to the MCU.
+	CMD_ExecuteCommand("led_enableAll 1", 0);
+	SELFTEST_ASSERT(Test_TuyaMCU_UARTContainsFrame(powerOnFrame, sizeof(powerOnFrame)));
+	CMD_ExecuteCommand("tuyaMcu_setupLED -1 -1 -1 -1 -1", 0);
+	CMD_ExecuteCommand("stopDriver TuyaMCU", 0);
+}
+
 void Test_TuyaMCU_Basic() {
 	// reset whole device
 	SIM_ClearOBK(0);
@@ -682,6 +739,7 @@ void Test_TuyaMCU_Basic() {
 	Sim_RunFrames(100, false);
 
 	SIM_ClearUART();
+	Test_TuyaMCU_LEDStateEcho();
 }
 void Test_TuyaMCU_Calib() {
 	{
