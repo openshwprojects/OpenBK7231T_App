@@ -8,6 +8,12 @@
 void BL_Shared_Init(void);
 void BL_ProcessUpdate(float voltage, float current, float power,
                       float frequency, float energyWh);
+#if ENABLE_DRIVER_BL0937
+#include <stdint.h>
+// BL0937 uses the CF snapshot interval. NAN denotes an unsampled CF1 phase.
+void BL_ProcessUpdateWindow(float voltage, float current, float power,
+                            uint32_t end, uint32_t ticks);
+#endif
 void BL09XX_AppendInformationToHTTPIndexPage(http_request_t *request, int bPreState);
 void BL09XX_SaveEmeteringStatistics();
 
