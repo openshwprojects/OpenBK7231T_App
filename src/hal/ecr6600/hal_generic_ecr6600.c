@@ -102,20 +102,17 @@ static void ECR6600_DeepSleepTask(void *arg)
 
 	{
 		unsigned int rtcTicks = sleepSeconds * 32768U;
-		unsigned int rtcAlarm;
 
 		ADDLOG_INFO(LOG_FEATURE_CMD,
 			"ECR6600 deep sleep: disconnected after %u ms; "
 			"arming %u seconds (%u RTC ticks)",
 			waitedMS, sleepSeconds, rtcTicks);
+		/* Drain the log before taking exclusive ownership of the RTC alarm. */
 		os_msleep(50);
+		/* Tickless idle also programs this alarm. Do not yield before standby. */
+		os_scheduler_lock();
 		psm_clear_pcu_isr();
-		rtcAlarm = drv_rtc_set_alarm_relative(rtcTicks);
-		ADDLOG_INFO(LOG_FEATURE_CMD,
-			"ECR6600 deep sleep: RTC alarm armed (0x%08X); entering sleep",
-			rtcAlarm);
-		/* Allow the alarm log and a concurrent status line to drain at 115200. */
-		os_msleep(50);
+		drv_rtc_set_alarm_relative(rtcTicks);
 		ECR6600_EnterDeepSleep();
 	}
 
