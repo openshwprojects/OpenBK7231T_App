@@ -12,7 +12,6 @@
 #include "../driver/drv_public.h"
 #include "../hal/hal_adc.h"
 #include "../hal/hal_flashVars.h"
-#include "../hal/hal_wifi.h"
 #include "../httpserver/http_tcp_server.h"
 #include "../hal/hal_generic.h"
 
@@ -1069,6 +1068,7 @@ static commandResult_t CMD_Disconnect(const void *context, const char *cmd, cons
 // Optional argument: a channel index to publish the value to, so it can be used
 // with 'if $CHn < X then ...' scripting (eg. simple roaming scripts that force
 // a reconnect when signal is weak).
+int HAL_GetWifiStrength();
 static commandResult_t CMD_GetRSSI(const void *context, const char *cmd, const char *args, int cmdFlags)
 {
 	int rssi = HAL_GetWifiStrength();
