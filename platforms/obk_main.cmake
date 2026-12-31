@@ -10,6 +10,7 @@ set(OBKM_SRC
 	${OBK_SRCS}cmnds/cmd_eventHandlers.c
 	${OBK_SRCS}cmnds/cmd_if.c
 	${OBK_SRCS}cmnds/cmd_main.c
+	${OBK_SRCS}cmnds/cmd_netdiag.c
 	${OBK_SRCS}cmnds/cmd_newLEDDriver_colors.c
 	${OBK_SRCS}cmnds/cmd_newLEDDriver.c
 	${OBK_SRCS}cmnds/cmd_repeatingEvents.c
@@ -34,10 +35,12 @@ set(OBKM_SRC
 	${OBK_SRCS}hal/generic/hal_pins_generic.c
 	${OBK_SRCS}hal/generic/hal_wifi_generic.c
 	${OBK_SRCS}hal/generic/hal_uart_generic.c
+	${OBK_SRCS}httpserver/captive_dns.c
 	${OBK_SRCS}httpserver/hass.c
 	${OBK_SRCS}httpserver/http_basic_auth.c
 	${OBK_SRCS}httpserver/http_fns.c
 	${OBK_SRCS}httpserver/http_tcp_server.c
+	${OBK_SRCS}httpserver/http_wifisetup.c
 	${OBK_SRCS}httpserver/new_tcp_server.c
 	${OBK_SRCS}httpserver/json_interface.c
 	${OBK_SRCS}httpserver/new_http.c
@@ -157,6 +160,7 @@ set(OBKM_SRC
 	${OBK_SRCS}driver/drv_tuyaMCU.c
 	${OBK_SRCS}driver/drv_tuyaMCUSensor.c
 	${OBK_SRCS}driver/drv_uart.c
+	${OBK_SRCS}driver/drv_miot.c
 	${OBK_SRCS}driver/drv_uart_tcp.c
 	${OBK_SRCS}driver/drv_ucs1912.c
 	${OBK_SRCS}driver/drv_vkl060.c

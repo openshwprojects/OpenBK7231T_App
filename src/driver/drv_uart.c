@@ -247,16 +247,26 @@ void UART_ResetForSimulator() {
   }
 }
 
-int UART_InitUARTEx(int auartindex, int baud, int parity, bool hwflowc)
+static int UART_InitPort(int auartindex, int baud, int parity, bool hwflowc, int txPin, int rxPin)
 {
   uartbuf_t* fuartbuf = UART_GetBufFromPort(auartindex);
   fuartbuf->g_uart_init_counter++;
 #ifdef UART_2_UARTS_CONCURRENT
-    HAL_UART_InitEx(auartindex, baud, parity, hwflowc, -1, -1);
+    HAL_UART_InitEx(auartindex, baud, parity, hwflowc, txPin, rxPin);
 #else
-    HAL_UART_Init(baud, parity, hwflowc, -1, -1);
+    HAL_UART_Init(baud, parity, hwflowc, txPin, rxPin);
 #endif
   return fuartbuf->g_uart_init_counter;
+}
+
+int UART_InitUARTEx(int auartindex, int baud, int parity, bool hwflowc)
+{
+  return UART_InitPort(auartindex, baud, parity, hwflowc, -1, -1);
+}
+
+int UART_InitUARTPins(int baud, int parity, bool hwflowc, int txPin, int rxPin)
+{
+  return UART_InitPort(UART_GetSelectedPortIndex(), baud, parity, hwflowc, txPin, rxPin);
 }
 
 int UART_InitUART(int baud, int parity, bool hwflowc) {

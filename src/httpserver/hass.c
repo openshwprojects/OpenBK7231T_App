@@ -6,6 +6,7 @@
 #include "../driver/drv_public.h"
 #include "../new_pins.h"
 #include "../cmnds/cmd_enums.h"
+#include "../cmnds/cmd_public.h"
 #include "../driver/drv_local.h"
 
 #if ENABLE_HA_DISCOVERY
@@ -243,14 +244,14 @@ void hass_populate_device_config_channel(ENTITY_TYPE type, char* uniq_id, HassDe
 cJSON* hass_build_device_node(cJSON* ids) {
 	cJSON* dev = cJSON_CreateObject();
 	cJSON_AddItemToObject(dev, "ids", ids);     //identifiers
-	cJSON_AddStringToObject(dev, "name", CFG_GetShortDeviceName());
+	cJSON_AddStringToObject(dev, "name", DeviceInfo_GetName());
 
 #ifdef USER_SW_VER
 	cJSON_AddStringToObject(dev, "sw", USER_SW_VER);   //sw_version
 #endif
 
-	cJSON_AddStringToObject(dev, "mf", MANUFACTURER);   //manufacturer
-	cJSON_AddStringToObject(dev, "mdl", PLATFORM_MCU_NAME);  //Using chipset for model
+	cJSON_AddStringToObject(dev, "mf", DeviceInfo_GetManufacturer());
+	cJSON_AddStringToObject(dev, "mdl", DeviceInfo_GetModel());
 
 	sprintf(g_hassBuffer, "http://%s/index", HAL_GetMyIPString());
 	cJSON_AddStringToObject(dev, "cu", g_hassBuffer);  //configuration_url

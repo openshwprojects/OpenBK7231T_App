@@ -345,6 +345,9 @@ const char *CFG_GetWiFiPass2() {
 	return "";
 #endif
 }
+bool CFG_HasWiFiNetwork(void) {
+	return *CFG_GetWiFiSSID() || *CFG_GetWiFiSSID2();
+}
 int CFG_SetWiFiSSID(const char *s) {
 	// this will return non-zero if there were any changes
 	if(strcpy_safe_checkForChanges(g_cfg.wifi_ssid, s,sizeof(g_cfg.wifi_ssid))) {

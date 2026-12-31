@@ -1,0 +1,74 @@
+diff --git a/components/network/lwip/src/core/tcp_in.c b/components/network/lwip/src/core/tcp_in.c
+index 428a6f48..a2c0c573 100644
+--- a/components/network/lwip/src/core/tcp_in.c
++++ b/components/network/lwip/src/core/tcp_in.c
+@@ -92,7 +92,7 @@ static err_t tcp_process(struct tcp_pcb *pcb);
+ static void tcp_receive(struct tcp_pcb *pcb);
+ static void tcp_parseopt(struct tcp_pcb *pcb);
+ 
+-static void tcp_listen_input(struct tcp_pcb_listen *pcb);
++static void tcp_listen_input(struct tcp_pcb_listen *pcb, const u32_t *min_iss);
+ static void tcp_timewait_input(struct tcp_pcb *pcb);
+ 
+ static int tcp_input_delayed_close(struct tcp_pcb *pcb);
+@@ -125,6 +125,8 @@ tcp_input(struct pbuf *p, struct netif *inp)
+ #endif /* SO_REUSE */
+   u8_t hdrlen_bytes;
+   err_t err;
++  u32_t old_snd_nxt;
++  const u32_t *min_iss = NULL;
+ 
+   LWIP_UNUSED_ARG(inp);
+   LWIP_ASSERT_CORE_LOCKED();
+@@ -300,6 +302,17 @@ tcp_input(struct pbuf *p, struct netif *inp)
+            of the list since we are not very likely to receive that
+            many segments for connections in TIME-WAIT. */
+         LWIP_DEBUGF(TCP_INPUT_DEBUG, ("tcp_input: packed for TIME_WAITing connection.\n"));
++        /* RFC 1122 4.2.2.13: a newer SYN may reopen the connection,
++           if our sequence numbers then start above all that the old one used.
++           Acknowledging it instead leaves a client that reused its port retrying until it times out. */
++        if ((flags & (TCP_SYN | TCP_ACK | TCP_RST | TCP_FIN)) == TCP_SYN &&
++            TCP_SEQ_GT(seqno, pcb->rcv_nxt)) {
++          old_snd_nxt = pcb->snd_nxt;
++          min_iss = &old_snd_nxt;
++          tcp_abandon(pcb, 0);
++          pcb = NULL;
++          break;
++        }
+ #ifdef LWIP_HOOK_TCP_INPACKET_PCB
+         if (LWIP_HOOK_TCP_INPACKET_PCB(pcb, tcphdr, tcphdr_optlen, tcphdr_opt1len,
+                                        tcphdr_opt2, p) == ERR_OK)
+@@ -377,7 +390,7 @@ tcp_input(struct pbuf *p, struct netif *inp)
+                                      tcphdr_opt1len, tcphdr_opt2, p) == ERR_OK)
+ #endif
+       {
+-        tcp_listen_input(lpcb);
++        tcp_listen_input(lpcb, min_iss);
+       }
+       pbuf_free(p);
+       return;
+@@ -622,12 +635,13 @@ tcp_input_delayed_close(struct tcp_pcb *pcb)
+  * connection (from tcp_input()).
+  *
+  * @param pcb the tcp_pcb_listen for which a segment arrived
++ * @param min_iss lowest initial sequence number to use, or NULL for any
+  *
+  * @note the segment which arrived is saved in global variables, therefore only the pcb
+  *       involved is passed as a parameter to this function
+  */
+ static void
+-tcp_listen_input(struct tcp_pcb_listen *pcb)
++tcp_listen_input(struct tcp_pcb_listen *pcb, const u32_t *min_iss)
+ {
+   struct tcp_pcb *npcb;
+   u32_t iss;
+@@ -681,6 +695,9 @@ tcp_listen_input(struct tcp_pcb_listen *pcb)
+     npcb->rcv_nxt = seqno + 1;
+     npcb->rcv_ann_right_edge = npcb->rcv_nxt;
+     iss = tcp_next_iss(npcb);
++    if (min_iss != NULL && TCP_SEQ_LT(iss, *min_iss)) {
++      iss = *min_iss;
++    }
+     npcb->snd_wl2 = iss;
+     npcb->snd_nxt = iss;
+     npcb->lastack = iss;

@@ -231,10 +231,42 @@ void Test_PinMutex() {
 	
 
 }
+void Test_RedactForLog() {
+	char buffer[CMD_REDACTED_LINE_SIZE];
+	char tiny[16];
+	const char *plain = "setChannel 1 2";
+
+	SIM_ClearOBK(0);
+
+	SELFTEST_ASSERT(CMD_RedactForLog(plain, buffer, sizeof(buffer)) == plain);
+	SELFTEST_ASSERT_STRING(CMD_RedactForLog("Password1 hunter2", buffer, sizeof(buffer)), "Password1 ********");
+	SELFTEST_ASSERT_STRING(CMD_RedactForLog("addRepeatingEvent 40 1 MqttPassword \"hunter2\"", buffer, sizeof(buffer)),
+		"addRepeatingEvent 40 1 MqttPassword ********");
+	SELFTEST_ASSERT_STRING(CMD_RedactForLog("backlog SSID1 Home;Password1 hunter2", buffer, sizeof(buffer)),
+		"backlog SSID1 Home;Password1 ********");
+	SELFTEST_ASSERT_STRING(CMD_RedactForLog("addEventHandler OnClick 1 \"MqttPassword hunter2\"", buffer, sizeof(buffer)),
+		"addEventHandler OnClick 1 \"MqttPassword ********");
+	SELFTEST_ASSERT(!strstr(CMD_RedactForLog("backlog setChannel 1 2; Password1 hunter2", tiny, sizeof(tiny)), "hunter2"));
+	SELFTEST_ASSERT(CMD_RedactForLog(NULL, buffer, sizeof(buffer)) == NULL);
+
+	// words too long to name a command are skipped
+	SELFTEST_ASSERT_STRING(CMD_RedactForLog("echo 012345678901234567890123456789012 Password1 x", buffer, sizeof(buffer)),
+		"echo 012345678901234567890123456789012 Password1 ********");
+
+	CMD_ExecuteCommand("Password1 hunter2", 0);
+	SELFTEST_ASSERT_STRING(CFG_GetWiFiPass(), "hunter2");
+
+	CMD_ExecuteCommand("alias setpw Password1", 0);
+	SELFTEST_ASSERT_STRING(CMD_RedactForLog("setpw hunter3", buffer, sizeof(buffer)), "setpw ********");
+	CMD_ExecuteCommand("setpw hunter3", 0);
+	SELFTEST_ASSERT_STRING(CFG_GetWiFiPass(), "hunter3");
+}
+
 void Test_Commands_Generic() {
 	Test_UART();
 	Test_Events();
 	Test_PinMutex();
+	Test_RedactForLog();
 
 	// reset whole device
 	SIM_ClearOBK(0);

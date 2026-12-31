@@ -36,6 +36,8 @@ OBK_VARIANT = 8
 else ifeq ($(VARIANT),xiaomiCompact4)
 OBK_VARIANT = 10
 ESP_FSIZE = 4MB
+else ifeq ($(VARIANT),miotFan)
+OBK_VARIANT = 11
 else ifeq ($(VARIANT),2M)
 OBK_VARIANT = 1
 ESP_FSIZE = 2MB

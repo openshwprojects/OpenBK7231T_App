@@ -10,6 +10,7 @@ extern int g_cfg_pendingChanges;
 
 const char *CFG_GetDeviceName();
 const char *CFG_GetShortDeviceName();
+const char *CFG_GetOpenBekenHostName();
 void CFG_SetShortDeviceName(const char *s);
 void CFG_SetDeviceName(const char *s);
 int CFG_GetMQTTPort();
@@ -22,6 +23,7 @@ const char *CFG_GetWiFiSSID();
 const char *CFG_GetWiFiPass();
 const char *CFG_GetWiFiSSID2();
 const char *CFG_GetWiFiPass2();
+bool CFG_HasWiFiNetwork(void);
 int CFG_SetWiFiSSID(const char *s);
 int CFG_SetWiFiPass(const char *s);
 int CFG_SetWiFiSSID2(const char *s);

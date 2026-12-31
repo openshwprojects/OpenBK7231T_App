@@ -18,6 +18,15 @@ typedef enum HALWifiStatus {
 	WIFI_AP_FAILED,
 } HALWifiStatus_t;
 
+// why the last station connection attempt failed,
+// as far as the platform can tell
+typedef enum HALWifiFailure {
+	WIFI_FAILURE_NONE,
+	WIFI_FAILURE_WRONG_PASSWORD,
+	WIFI_FAILURE_NOT_FOUND,
+	WIFI_FAILURE_OTHER,
+} HALWifiFailure_t;
+
 typedef struct obkStaticIP_s {
 	unsigned char localIPAddr[4];
 	unsigned char netMask[4];
@@ -49,6 +58,19 @@ void HAL_FastConnectToWiFi(const char* oob_ssid, const char* connect_key, obkSta
 void HAL_DisableEnhancedFastConnect();
 void HAL_DisconnectFromWifi();
 void HAL_WiFi_SetupStatusCallback(void (*cb)(int code));
+// Implemented by platforms that enable ENABLE_WIFI_SETUP.
+void HAL_StopWiFiOpenAccessPoint(void);
+// disconnects and keeps the station from reconnecting
+// until the next HAL_ConnectToWiFi
+void HAL_StopWiFiStation(void);
+HALWifiFailure_t HAL_GetWiFiFailureReason(void);
+// the platform's own code behind the reason, for logs
+int HAL_GetWiFiFailureCode(void);
+// 0 if the scan could not start
+int HAL_StartWiFiScan(void);
+// 0 until the scan has finished; then calls found once
+// per access point heard, in no particular order, and returns 1.
+int HAL_ReadWiFiScan(void (*found)(const char *ssid, int rssi, void *context), void *context);
 // This must return correct IP for both SOFT_AP and STATION modes,
 // because, for example, javascript control panel requires it
 const char* HAL_GetMyIPString();

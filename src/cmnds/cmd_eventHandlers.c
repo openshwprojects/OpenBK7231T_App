@@ -317,6 +317,14 @@ typedef struct eventHandler_s {
 static eventHandler_t *g_eventHandlers = 0;
 
 
+static void EventHandlers_Execute(const char *caller, const char *command) {
+	char redacted[CMD_REDACTED_LINE_SIZE];
+
+	ADDLOG_INFO(LOG_FEATURE_EVENT, "%s: executing command %s", caller,
+		CMD_RedactForLog(command, redacted, sizeof(redacted)));
+	CMD_ExecuteCommand(command, COMMAND_FLAG_SOURCE_SCRIPT);
+}
+
 void EventHandlers_ProcessVariableChange_Integer(byte eventCode, int oldValue, int newValue) {
 	struct eventHandler_s *ev;
 
@@ -325,8 +333,7 @@ void EventHandlers_ProcessVariableChange_Integer(byte eventCode, int oldValue, i
 	while(ev) {
 		if(eventCode==ev->eventCode) {
 			if(EVENT_EvaluateChangeCondition(ev->eventType, ev->requiredArgument, oldValue, newValue)) {
-				ADDLOG_INFO(LOG_FEATURE_EVENT, "EventHandlers_ProcessVariableChange_Integer: executing command %s",ev->command);
-				CMD_ExecuteCommand(ev->command, COMMAND_FLAG_SOURCE_SCRIPT);
+				EventHandlers_Execute("EventHandlers_ProcessVariableChange_Integer", ev->command);
 			}
 		}
 		ev = ev->next;
@@ -377,8 +384,7 @@ int EventHandlers_FireEvent3(byte eventCode, int argument, int argument2, int ar
 	while (ev) {
 		if (eventCode == ev->eventCode) {
 			if (argument == ev->requiredArgument && argument2 == ev->requiredArgument2 && argument3 == ev->requiredArgument3) {
-				ADDLOG_INFO(LOG_FEATURE_EVENT, "EventHandlers_FireEvent3: executing command %s", ev->command);
-				CMD_ExecuteCommand(ev->command, COMMAND_FLAG_SOURCE_SCRIPT);
+				EventHandlers_Execute("EventHandlers_FireEvent3", ev->command);
 				ran++;
 			}
 		}
@@ -395,8 +401,7 @@ int EventHandlers_FireEvent2(byte eventCode, int argument, int argument2) {
 	while(ev) {
 		if(eventCode==ev->eventCode) {
 			if(argument == ev->requiredArgument && argument2 == ev->requiredArgument2) {
-				ADDLOG_INFO(LOG_FEATURE_EVENT, "EventHandlers_FireEvent2: executing command %s",ev->command);
-				CMD_ExecuteCommand(ev->command, COMMAND_FLAG_SOURCE_SCRIPT);
+				EventHandlers_Execute("EventHandlers_FireEvent2", ev->command);
 				ret++;
 			}
 		}
@@ -431,8 +436,7 @@ void EventHandlers_FireEvent(byte eventCode, int argument) {
 	while(ev) {
 		if(eventCode==ev->eventCode) {
 			if(argument == ev->requiredArgument) {
-				ADDLOG_INFO(LOG_FEATURE_EVENT, "EventHandlers_FireEvent: executing command %s",ev->command);
-				CMD_ExecuteCommand(ev->command, COMMAND_FLAG_SOURCE_SCRIPT);
+				EventHandlers_Execute("EventHandlers_FireEvent", ev->command);
 			}
 		}
 		ev = ev->next;
@@ -451,8 +455,7 @@ void EventHandlers_FireEvent_String(byte eventCode, const char *argument) {
 		if(eventCode==ev->eventCode) {
 			if(ev->requiredArgumentText != 0) {
 				if(!stricmp(argument,ev->requiredArgumentText)) {
-					ADDLOG_INFO(LOG_FEATURE_EVENT, "EventHandlers_FireEvent_String: executing command %s",ev->command);
-					CMD_ExecuteCommand(ev->command, COMMAND_FLAG_SOURCE_SCRIPT);
+					EventHandlers_Execute("EventHandlers_FireEvent_String", ev->command);
 				}
 			}
 		}
@@ -516,7 +519,9 @@ static commandResult_t CMD_AddEventHandler(const void *context, const char *cmd,
 		return CMD_RES_BAD_ARGUMENT;
 	}
 
-	ADDLOG_INFO(LOG_FEATURE_EVENT, "CMD_AddEventHandler: added %s with cmd %s",eventName,cmdToCall);
+	char redacted[CMD_REDACTED_LINE_SIZE];
+	ADDLOG_INFO(LOG_FEATURE_EVENT, "CMD_AddEventHandler: added %s with cmd %s",eventName,
+		CMD_RedactForLog(cmdToCall, redacted, sizeof(redacted)));
 	if(reqArgStr) {
 		EventHandlers_AddEventHandler_String(eventCode,EVENT_DEFAULT,reqArgStr,cmdToCall);
 	} else {
@@ -581,7 +586,9 @@ static commandResult_t CMD_AddChangeHandler(const void *context, const char *cmd
 	}
 
 
-	ADDLOG_INFO(LOG_FEATURE_EVENT, "CMD_AddChangeHandler: added %s with cmd %s",eventName,cmdToCall);
+	char redacted[CMD_REDACTED_LINE_SIZE];
+	ADDLOG_INFO(LOG_FEATURE_EVENT, "CMD_AddChangeHandler: added %s with cmd %s",eventName,
+		CMD_RedactForLog(cmdToCall, redacted, sizeof(redacted)));
 	EventHandlers_AddEventHandler_Integer(eventCode,relationCode,reqArg,0,0,cmdToCall);
 
 	return CMD_RES_OK;
@@ -590,13 +597,15 @@ static commandResult_t CMD_AddChangeHandler(const void *context, const char *cmd
 static commandResult_t CMD_ListEventHandlers(const void *context, const char *cmd, const char *args, int cmdFlags){
 	struct eventHandler_s *ev;
 	int c;
+	char redacted[CMD_REDACTED_LINE_SIZE];
 
 	ev = g_eventHandlers;
 	c = 0;
 
 	while(ev) {
 
-		ADDLOG_INFO(LOG_FEATURE_EVENT, "Event %i has code %i and command %s",c,ev->eventCode,ev->command);
+		ADDLOG_INFO(LOG_FEATURE_EVENT, "Event %i has code %i and command %s",c,ev->eventCode,
+			CMD_RedactForLog(ev->command, redacted, sizeof(redacted)));
 		ev = ev->next;
 		c++;
 	}

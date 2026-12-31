@@ -144,7 +144,8 @@ static commandResult_t cmnd_backlog_old(const void * context, const char *cmd, c
 	int count = 0;
 	int localRes;
 	int res = CMD_RES_OK;
-	ADDLOG_DEBUG(LOG_FEATURE_CMD, "backlog [%s]", args);
+	char redacted[CMD_REDACTED_LINE_SIZE];
+	ADDLOG_DEBUG(LOG_FEATURE_CMD, "backlog [%s]", CMD_RedactForLog(args, redacted, sizeof(redacted)));
 
 	// split one copy in place - copying each command into char[128] silently cut it at 127
 	copy = strdup(args);
@@ -352,7 +353,8 @@ static commandResult_t cmnd_lfsexec(const void * context, const char *cmd, const
 						}
 						p++;
 					} while ((p - line) < 255);
-					ADDLOG_DEBUG(LOG_FEATURE_CMD, "line is %s", line);
+					char redacted[CMD_REDACTED_LINE_SIZE];
+					ADDLOG_DEBUG(LOG_FEATURE_CMD, "line is %s", CMD_RedactForLog(line, redacted, sizeof(redacted)));
 
 					if (lfsres >= 0){
 						if (*line && (*line != '#')){
@@ -490,6 +492,7 @@ int taslike_commands_init(){
 	//cmddetail:"fn":"cmnd_Password1","file":"cmnds/cmd_tasmota.c","requires":"",
 	//cmddetail:"examples":""}
 	CMD_RegisterCommand("Password1", cmnd_Password1, NULL);
+	CMD_MarkSensitive("Password1");
 	//cmddetail:{"name":"MqttHost","args":"[ValueString]",
 	//cmddetail:"descr":"Sets the MQTT host. Command keeps Tasmota syntax",
 	//cmddetail:"fn":"cmnd_MqttHost","file":"cmnds/cmd_tasmota.c","requires":"",
@@ -505,6 +508,7 @@ int taslike_commands_init(){
 	//cmddetail:"fn":"cmnd_MqttPassword","file":"cmnds/cmd_tasmota.c","requires":"",
 	//cmddetail:"examples":""}
 	CMD_RegisterCommand("MqttPassword", cmnd_MqttPassword, NULL);
+	CMD_MarkSensitive("MqttPassword");
 	//cmddetail:{"name":"MqttClient","args":"[ValueString]",
 	//cmddetail:"descr":"Sets the MQTT client. Command keeps Tasmota syntax",
 	//cmddetail:"fn":"cmnd_MqttClient","file":"cmnds/cmd_tasmota.c","requires":"",
