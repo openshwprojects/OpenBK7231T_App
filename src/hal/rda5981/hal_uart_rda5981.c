@@ -17,10 +17,19 @@
 #define UART1_1_CTS	PD_0
 
 // RDA5981 IOMUX register bitfield definitions for PD_2 / PD_3 (Port D -> group 3, func 1 = UART1)
+//#define RDA_IOMUX_FUNC_MASK     0x7UL
+//#define RDA_IOMUX_PD2_SHIFT     6
+//#define RDA_IOMUX_PD3_SHIFT     9
+//#define RDA_IOMUX_FUNC_UART1    1UL
+
+// RDA5981 IOMUXCTRL bitfield definitions for PD_2 / PD_3 (func 1 = UART1)
 #define RDA_IOMUX_FUNC_MASK     0x7UL
-#define RDA_IOMUX_PD2_SHIFT     6
-#define RDA_IOMUX_PD3_SHIFT     9
+#define RDA_IOMUX_PD2_SHIFT     23
+#define RDA_IOMUX_PD3_SHIFT     26
 #define RDA_IOMUX_FUNC_UART1    1UL
+
+
+
 
 serial_t sobj;
 static bool isInitialized;
