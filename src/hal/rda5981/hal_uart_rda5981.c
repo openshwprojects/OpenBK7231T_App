@@ -16,6 +16,12 @@
 #define UART1_1_RTS	PD_1
 #define UART1_1_CTS	PD_0
 
+// RDA5981 IOMUX register bitfield definitions for PD_2 / PD_3 (Port D -> group 3, func 1 = UART1)
+#define RDA_IOMUX_FUNC_MASK     0x7UL
+#define RDA_IOMUX_PD2_SHIFT     6
+#define RDA_IOMUX_PD3_SHIFT     9
+#define RDA_IOMUX_FUNC_UART1    1UL
+
 serial_t sobj;
 static bool isInitialized;
 
@@ -34,22 +40,24 @@ void HAL_UART_SendByte(byte b)
 	if(!isInitialized)
 		return;
 
-	// Check LSR THRE bit (0x20) directly instead of serial_writable(), which can falsely report TX stuck via FSR
+	// In RDA SDK, serial_writable() returns the TX FIFO full bit (inverted semantics),
+	// while serial_putc() already polls for FIFO space internally.
+	// Guard against indefinite hang if TX FIFO stays full (FSR bit 24: TXFIFO_FULL).
 	volatile unsigned int guard = 2000000;
-	while(!(sobj.uart->LSR & 0x20) && guard) guard--;
+	while((sobj.uart->FSR & (1UL << 24)) && guard) guard--;
 	if(guard == 0)
 	{
 		static int reported = 0;
 		if(reported < 5)
 		{
 			reported++;
-			ADDLOG_ERROR(LOG_FEATURE_DRV, "UART TX stuck, byte dropped; idx=%i FSR=%08X LSR=%08X MCR=%08X LCR=%08X FCR=%08X DLL=%02X DLH=%02X",
+			ADDLOG_ERROR(LOG_FEATURE_DRV, "UART TX stuck, byte dropped; idx=%i FSR=%08X LSR=%08X MCR=%08X LCR=%08X FCR=%08X",
 				(int)sobj.index, (unsigned)sobj.uart->FSR, (unsigned)sobj.uart->LSR, (unsigned)sobj.uart->MCR,
-				(unsigned)sobj.uart->LCR, (unsigned)sobj.uart->FCR, (unsigned)sobj.uart->DLL, (unsigned)sobj.uart->DLH);
+				(unsigned)sobj.uart->LCR, (unsigned)sobj.uart->FCR);
 		}
 		return;
 	}
-	sobj.uart->THR = b;
+	serial_putc(&sobj, b);
 }
 
 int HAL_UART_Init(int baud, int parity, bool hwflowc, int txOverride, int rxOverride)
@@ -62,9 +70,16 @@ int HAL_UART_Init(int baud, int parity, bool hwflowc, int txOverride, int rxOver
 	PinName tx = UART0_TX, rx = UART0_RX;
 	if(CFG_HasFlag(OBK_FLAG_USE_SECONDARY_UART))
 	{
-		// Detach default console pins (PD_2/PD_3) from UART1 IOMUX so PB_1/PB_2 work without RX contention
-		pin_function(UART1_1_RX, 0);
-		pin_function(UART1_1_TX, 0);
+		// Detach PD_2/PD_3 only if currently muxed to UART1 (func 1), leaving PWM/SPI untouched
+		uint32_t iomux_d = RDA_GPIO->IOMUXCTRL3;
+		if(((iomux_d >> RDA_IOMUX_PD2_SHIFT) & RDA_IOMUX_FUNC_MASK) == RDA_IOMUX_FUNC_UART1)
+		{
+			pin_function(UART1_1_RX, 0);
+		}
+		if(((iomux_d >> RDA_IOMUX_PD3_SHIFT) & RDA_IOMUX_FUNC_MASK) == RDA_IOMUX_FUNC_UART1)
+		{
+			pin_function(UART1_1_TX, 0);
+		}
 		tx = UART1_TX;
 		rx = UART1_RX;
 	}
@@ -86,7 +101,6 @@ int HAL_UART_Init(int baud, int parity, bool hwflowc, int txOverride, int rxOver
 	else
 	{
 		serial_set_flow_control(&sobj, FlowControlNone, NC, NC);
-		sobj.uart->MCR = 0x00000000;
 	}
 
 	serial_irq_handler(&sobj, uart_cb, (uint32_t)&sobj);
@@ -97,3 +111,4 @@ int HAL_UART_Init(int baud, int parity, bool hwflowc, int txOverride, int rxOver
 }
 
 #endif
+
