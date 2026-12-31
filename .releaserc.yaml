@@ -263,6 +263,7 @@ publish:
   - path: "@semantic-release/github"
     addReleases: "bottom"
     assets:
+      - path: "output/**/enabledFeatures.md"
       - path: "output/**/*_UA_*.bin"
       - path: "output/**/*_UG_*.bin"
       - path: "output/**/*_QIO_*.bin"
