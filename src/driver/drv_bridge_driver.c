@@ -23,6 +23,31 @@ typedef struct BRIDGE_CONTROL {
 static BRIDGE_CONTROL *br_ctrl = NULL;
 static int ch_count = 0;
 static int bridge_pulse_len = 50;
+
+// Channel callbacks run outside the driver mutex. Keep their targets independent
+// of br_ctrl, which can be freed during stop. PWM-only writes send no callback.
+static volatile unsigned char bridge_target[CHANNEL_MAX];
+
+void Bridge_driver_OnChannelChanged(int ch, int value)
+{
+    if (ch < 0 || ch >= CHANNEL_MAX)
+        return;
+#ifdef __GNUC__
+    __atomic_store_n(&bridge_target[ch], value != 0, __ATOMIC_RELAXED);
+#else
+    bridge_target[ch] = value != 0;
+#endif
+}
+
+static bool Bridge_GetTarget(int ch)
+{
+#ifdef __GNUC__
+    return __atomic_load_n(&bridge_target[ch], __ATOMIC_RELAXED);
+#else
+    return bridge_target[ch];
+#endif
+}
+
 #ifdef WINDOWS
 static bool fail_next_allocation;
 void Bridge_driver_TestFailNextAllocation(void) {
@@ -130,6 +155,7 @@ void Bridge_driver_Init()
                 br_ctrl[ch].channel = channel;
                 br_ctrl[ch].current_state = 0;
                 br_ctrl[ch].new_state = CHANNEL_Get(channel);
+                Bridge_driver_OnChannelChanged(channel, br_ctrl[ch].new_state);
                 br_ctrl[ch].pulseCnt = 0;
                 br_ctrl[ch].pulseLen = bridge_pulse_len;
                 reverse++;
@@ -189,7 +215,7 @@ void Bridge_driver_QuickFrame()
     {
         for (ch=0;ch<ch_count;ch++)
         {
-            br_ctrl[ch].new_state = CHANNEL_Get(br_ctrl[ch].channel);
+            br_ctrl[ch].new_state = Bridge_GetTarget(br_ctrl[ch].channel);
             if (br_ctrl[ch].pulseCnt>0)
             {
                 /* Pulse timer */

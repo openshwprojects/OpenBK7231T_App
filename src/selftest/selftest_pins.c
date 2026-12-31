@@ -73,6 +73,17 @@ void Test_Bridge() {
     }
     CMD_ExecuteCommand("BridgePulseLength 5", 0);
 
+    // PWM writes change the shared value without sending a relay command.
+    CHANNEL_Set_FloatPWM(0, 1.0f, 0);
+    SELFTEST_ASSERT_CHANNEL(0, 1);
+    Bridge_driver_QuickFrame();
+    SELFTEST_ASSERT_PIN_BOOLEAN(10, 0);
+    SELFTEST_ASSERT_PIN_BOOLEAN(11, 0);
+    CHANNEL_Set_FloatPWM(0, 0.0f, 0);
+    Bridge_driver_QuickFrame();
+    SELFTEST_ASSERT_PIN_BOOLEAN(10, 0);
+    SELFTEST_ASSERT_PIN_BOOLEAN(11, 0);
+
     CHANNEL_Set(0, 1, 0);
     Bridge_driver_QuickFrame();
     SELFTEST_ASSERT_PIN_BOOLEAN(10, 1);
