@@ -16,23 +16,21 @@
 #define UART1_1_RTS	PD_1
 #define UART1_1_CTS	PD_0
 
-// RDA5981 IOMUX register bitfield definitions for PD_2 / PD_3 (Port D -> group 3, func 1 = UART1)
-//#define RDA_IOMUX_FUNC_MASK     0x7UL
-//#define RDA_IOMUX_PD2_SHIFT     6
-//#define RDA_IOMUX_PD3_SHIFT     9
-//#define RDA_IOMUX_FUNC_UART1    1UL
-
-// RDA5981 IOMUXCTRL bitfield definitions for PD_2 / PD_3 (func 1 = UART1)
-#define RDA_IOMUX_FUNC_MASK     0x7UL
-#define RDA_IOMUX_PD2_SHIFT     23
-#define RDA_IOMUX_PD3_SHIFT     26
-#define RDA_IOMUX_FUNC_UART1    1UL
-
-
-
+// UART1 function numbers from the SDK's PinMap_UART_RX and PinMap_UART_TX.
+#define UART1_FUNC_PB 5
+#define UART1_FUNC_PD 2
 
 serial_t sobj;
 static bool isInitialized;
+
+// Match the SDK's pin_function() layout. Leave GPIO, SPI and PWM alone.
+static void detach_uart1_pin(PinName pin, uint32_t uartFunction)
+{
+	uint32_t mux = RDA_PINCFG->IOMUXCTRL[pin >> PORT_SHIFT];
+	unsigned int shift = (pin & 0xff) * 3;
+	if(((mux >> shift) & 7U) == uartFunction)
+		pin_function(pin, 0);
+}
 
 static void uart_cb(uint32_t id, SerialIrq event)
 {
@@ -49,54 +47,52 @@ void HAL_UART_SendByte(byte b)
 	if(!isInitialized)
 		return;
 
-	// In RDA SDK, serial_writable() returns the TX FIFO full bit (inverted semantics),
-	// while serial_putc() already polls for FIFO space internally.
-	// Guard against indefinite hang if TX FIFO stays full (FSR bit 24: TXFIFO_FULL).
-	volatile unsigned int guard = 2000000;
-	while((sobj.uart->FSR & (1UL << 24)) && guard) guard--;
-	if(guard == 0)
+	// RDA serial_writable() returns nonzero while the TX FIFO is full (FSR bit 19).
+	// Mirror serial_putc() with a bounded wait instead of polling a second time.
+	unsigned int guard = 2000000;
+	while(serial_writable(&sobj))
 	{
-		static int reported = 0;
-		if(reported < 5)
+		if(--guard == 0)
 		{
-			reported++;
-			ADDLOG_ERROR(LOG_FEATURE_DRV, "UART TX stuck, byte dropped; idx=%i FSR=%08X LSR=%08X MCR=%08X LCR=%08X FCR=%08X",
-				(int)sobj.index, (unsigned)sobj.uart->FSR, (unsigned)sobj.uart->LSR, (unsigned)sobj.uart->MCR,
-				(unsigned)sobj.uart->LCR, (unsigned)sobj.uart->FCR);
+			// Direct logging uses UART0, which may itself be stalled.
+			static int reported = 0;
+			if(sobj.uart == RDA_UART1 && reported < 5)
+			{
+				reported++;
+				ADDLOG_ERROR(LOG_FEATURE_DRV, "UART1 TX FIFO full, byte dropped (FSR=%08X)", (unsigned)sobj.uart->FSR);
+			}
+			return;
 		}
-		return;
 	}
-	serial_putc(&sobj, b);
+	sobj.uart->THR = b;
 }
 
 int HAL_UART_Init(int baud, int parity, bool hwflowc, int txOverride, int rxOverride)
 {
 	if(isInitialized)
 	{
+		isInitialized = false;
+		// Both the API and flow control can hold the old RX interrupt enabled.
+		if(sobj.uart == RDA_UART1)
+			serial_set_flow_control(&sobj, FlowControlNone, NC, NC);
+		serial_irq_set(&sobj, RxIrq, 0);
 		serial_free(&sobj);
 	}
 
 	PinName tx = UART0_TX, rx = UART0_RX;
-	if(CFG_HasFlag(OBK_FLAG_USE_SECONDARY_UART))
-	{
-		// Detach PD_2/PD_3 only if currently muxed to UART1 (func 1), leaving PWM/SPI untouched
-		uint32_t iomux_d = RDA_GPIO->IOMUXCTRL;
-		if(((iomux_d >> RDA_IOMUX_PD2_SHIFT) & RDA_IOMUX_FUNC_MASK) == RDA_IOMUX_FUNC_UART1)
-		{
-			pin_function(UART1_1_RX, 0);
-		}
-		if(((iomux_d >> RDA_IOMUX_PD3_SHIFT) & RDA_IOMUX_FUNC_MASK) == RDA_IOMUX_FUNC_UART1)
-		{
-			pin_function(UART1_1_TX, 0);
-		}
-		tx = UART1_TX;
-		rx = UART1_RX;
-	}
-
 	if(hwflowc)
 	{
+		detach_uart1_pin(UART1_RX, UART1_FUNC_PB);
+		detach_uart1_pin(UART1_TX, UART1_FUNC_PB);
 		tx = UART1_1_TX;
 		rx = UART1_1_RX;
+	}
+	else if(CFG_HasFlag(OBK_FLAG_USE_SECONDARY_UART))
+	{
+		detach_uart1_pin(UART1_1_RX, UART1_FUNC_PD);
+		detach_uart1_pin(UART1_1_TX, UART1_FUNC_PD);
+		tx = UART1_TX;
+		rx = UART1_RX;
 	}
 
 	serial_init(&sobj, tx, rx);
@@ -106,10 +102,6 @@ int HAL_UART_Init(int baud, int parity, bool hwflowc, int txOverride, int rxOver
 	if(hwflowc)
 	{
 		serial_set_flow_control(&sobj, FlowControlRTSCTS, UART1_1_RTS, UART1_1_CTS);
-	}
-	else
-	{
-		serial_set_flow_control(&sobj, FlowControlNone, NC, NC);
 	}
 
 	serial_irq_handler(&sobj, uart_cb, (uint32_t)&sobj);
