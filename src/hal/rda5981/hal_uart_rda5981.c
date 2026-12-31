@@ -80,7 +80,7 @@ int HAL_UART_Init(int baud, int parity, bool hwflowc, int txOverride, int rxOver
 	if(CFG_HasFlag(OBK_FLAG_USE_SECONDARY_UART))
 	{
 		// Detach PD_2/PD_3 only if currently muxed to UART1 (func 1), leaving PWM/SPI untouched
-		uint32_t iomux_d = RDA_GPIO->IOMUXCTRL3;
+		uint32_t iomux_d = RDA_GPIO->IOMUXCTRL;
 		if(((iomux_d >> RDA_IOMUX_PD2_SHIFT) & RDA_IOMUX_FUNC_MASK) == RDA_IOMUX_FUNC_UART1)
 		{
 			pin_function(UART1_1_RX, 0);
