@@ -63,6 +63,9 @@ void HAL_FlashVars_SaveChannel(int index, int value);
 void HAL_FlashVars_SaveLED(byte mode, short brightness, short temperature, byte r, byte g, byte b, byte bEnableAll);
 void HAL_FlashVars_ReadLED(byte* mode, short* brightness, short* temperature, byte* rgb, byte* bEnableAll);
 int HAL_FlashVars_GetChannelValue(int ch);
+#ifdef WINDOWS
+void HAL_FlashVars_TestSetChannelValue(int ch, int value);
+#endif
 int HAL_GetEnergyMeterStatus(ENERGY_METERING_DATA* data);
 int HAL_SetEnergyMeterStatus(ENERGY_METERING_DATA* data);
 void HAL_FlashVars_SaveTotalConsumption(float total_consumption);
