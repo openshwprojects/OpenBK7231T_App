@@ -996,52 +996,42 @@ OSStatus rtos_suspend_thread(beken_thread_t* thread);
 
 #elif PLATFORM_RDA5981
 
-#include "stdbool.h"
-#include "rda_sys_wrapper.h"
-#include "cmsis_os.h"
-#include "lwip/err.h"
-#include "lwip/sockets.h"
-#include "lwip/sys.h"
-#include "lwip/netdb.h"
-#include "lwip/dns.h"
+#include "stdint.h"
+#include "arch/cc.h"
+#include "FreeRTOS.h"
+#include "task.h"
+#include "semphr.h"
+#include "queue.h"
+#include "event_groups.h"
 
-#define bk_printf printf
+typedef unsigned int UINT32;
 
-#define rtos_delay_milliseconds osDelay
-#define delay_ms osDelay
+int __wrap_printf(const char* format, ...);
+#define bk_printf __wrap_printf
 #define os_malloc malloc
 #define os_free free
+#define os_realloc realloc
+#define rtos_delay_milliseconds(x) vTaskDelay(x / portTICK_PERIOD_MS)
+#define delay_ms(x) vTaskDelay(x / portTICK_PERIOD_MS)
 
 #define lwip_close_force(x) lwip_close(x)
 #define kNoErr                      0       //! No error occurred.
 typedef void* beken_thread_arg_t;
-typedef void* beken_thread_t;
+typedef xTaskHandle beken_thread_t;
 typedef void (*beken_thread_function_t)(beken_thread_arg_t arg);
 typedef int OSStatus;
-typedef void* SemaphoreHandle_t;
-#define xSemaphoreCreateMutex rda_mutex_create
-#define xSemaphoreTake(a, b) (rda_mutex_wait(a, b) == 0)
-#define xSemaphoreGive rda_mutex_realease
-#define pdTRUE true
-
-#define portTICK_RATE_MS osKernelSysTickMicroSec(1000 * 1000) 
-typedef int BaseType_t;
-typedef uint64_t portTickType;
-#define xTaskGetTickCount osKernelSysTick
 
 #define BEKEN_DEFAULT_WORKER_PRIORITY      (6)
 #define BEKEN_APPLICATION_PRIORITY         (7)
 
-OSStatus rtos_delete_thread(beken_thread_t thread);
-OSStatus rtos_create_thread(beken_thread_t thread,
+OSStatus rtos_delete_thread(beken_thread_t* thread);
+OSStatus rtos_create_thread(beken_thread_t* thread,
 	uint8_t priority, const char* name,
 	beken_thread_function_t function,
 	uint32_t stack_size, beken_thread_arg_t arg);
-OSStatus rtos_suspend_thread(beken_thread_t thread);
+OSStatus rtos_suspend_thread(beken_thread_t* thread);
 
-#define GLOBAL_INT_DECLARATION()	;
-#define GLOBAL_INT_DISABLE()		;
-#define GLOBAL_INT_RESTORE()		;
+#define OBK_OTA_EXTENSION ".img"
 
 #elif PLATFORM_BL616 || PLATFORM_BL602
 
@@ -1413,7 +1403,7 @@ typedef enum
 } WIFI_RSSI_LEVEL;
 
 #if PLATFORM_LN882H || PLATFORM_REALTEK || PLATFORM_ECR6600 || PLATFORM_TR6260 || PLATFORM_XRADIO \
- || PLATFORM_TXW81X || PLATFORM_LN8825 || PLATFORM_ESP8266 || PLATFORM_ESPIDF || PLATFORM_GD32VW553 || PLATFORM_RTL8196C || PLATFORM_MT7687
+ || PLATFORM_TXW81X || PLATFORM_LN8825 || PLATFORM_ESP8266 || PLATFORM_ESPIDF || PLATFORM_GD32VW553 || PLATFORM_RTL8196C || PLATFORM_MT7687 || PLATFORM_RDA5981
 #define IP_STRING_FORMAT	"%u.%u.%u.%u"
 #else
 #define IP_STRING_FORMAT	"%hhu.%hhu.%hhu.%hhu"

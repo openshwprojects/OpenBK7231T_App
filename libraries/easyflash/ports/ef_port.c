@@ -30,7 +30,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdarg.h>
-#if !WINDOWS && !PLATFORM_TXW81X && !PLATFORM_RDA5981 && !LINUX && !defined(PLATFORM_W800) && !defined(PLATFORM_W600)
+#if !WINDOWS && !PLATFORM_TXW81X && !LINUX && !defined(PLATFORM_W800) && !defined(PLATFORM_W600)
 #include "FreeRTOS.h"
 #include "semphr.h"
 #include "queue.h"
@@ -78,13 +78,9 @@ extern struct spi_nor_flash* obk_flash;
 
 #elif PLATFORM_RDA5981
 
-#include "stdbool.h"
-#include "rda_sys_wrapper.h"
-
-typedef void* QueueHandle_t;
-#define xSemaphoreCreateMutex rda_mutex_create
-#define xSemaphoreTake rda_mutex_wait
-#define xSemaphoreGive rda_mutex_realease
+int HAL_FlashRead(char *buf, int len, int addr);
+int HAL_FlashWrite(const void *buf, unsigned int len, unsigned int addr);
+int HAL_FlashEraseSector(unsigned int addr);
 
 #elif PLATFORM_BEKEN
 
@@ -213,7 +209,10 @@ EfErrCode ef_port_init(ef_env const** default_env, size_t* default_env_size)
 	*default_env = default_env_set;
 	*default_env_size = sizeof(default_env_set) / sizeof(default_env_set[0]);
 
-#if configUSE_RECURSIVE_MUTEXES && PLATFORM_BL_NEW
+#if PLATFORM_RDA5981
+	if (!ef_mutex) ef_mutex = xSemaphoreCreateRecursiveMutex();
+	if (!ef_mutex) return EF_ENV_INIT_FAILED;
+#elif configUSE_RECURSIVE_MUTEXES && PLATFORM_BL_NEW
 	ef_mutex = xSemaphoreCreateRecursiveMutex();
 #else
 	ef_mutex = xSemaphoreCreateMutex();
@@ -284,7 +283,9 @@ EfErrCode ef_port_read(uint32_t addr, uint32_t* buf, size_t size)
 #elif WINDOWS || LINUX
 	memcpy(buf, env_area + addr, size);
 	return EF_NO_ERR;
-#elif PLATFORM_TXW81X || PLATFORM_RDA5981 || PLATFORM_MT7687
+#elif PLATFORM_RDA5981
+	return HAL_FlashRead((char *)buf, size, addr) ? EF_READ_ERR : EF_NO_ERR;
+#elif PLATFORM_TXW81X || PLATFORM_MT7687
 	HAL_FlashRead(buf, size, addr);
 	return EF_NO_ERR;
 #elif PLATFORM_BEKEN
@@ -334,7 +335,16 @@ EfErrCode ef_port_erase(uint32_t addr, size_t size)
 	return res;
 #elif WINDOWS || LINUX
 	memset(env_area + addr, 0xFF, size);
-#elif PLATFORM_TXW81X || PLATFORM_RDA5981 || PLATFORM_MT7687
+#elif PLATFORM_RDA5981
+	if (size % EF_ERASE_MIN_SIZE || size > ENV_AREA_SIZE || addr < EF_START_ADDR ||
+		addr - EF_START_ADDR > ENV_AREA_SIZE - size) return EF_ERASE_ERR;
+	while (size) {
+		if (HAL_FlashEraseSector(addr)) return EF_ERASE_ERR;
+		addr += EF_ERASE_MIN_SIZE;
+		size -= EF_ERASE_MIN_SIZE;
+	}
+	return EF_NO_ERR;
+#elif PLATFORM_TXW81X || PLATFORM_MT7687
 	HAL_FlashEraseSector(addr);
 	return EF_NO_ERR;
 #elif PLATFORM_BEKEN
@@ -421,7 +431,9 @@ EfErrCode ef_port_write(uint32_t addr, const uint32_t* buf, size_t size)
 #elif WINDOWS || LINUX
 	memcpy(env_area + addr, buf, size);
 	return EF_NO_ERR;
-#elif PLATFORM_TXW81X || PLATFORM_RDA5981 || PLATFORM_MT7687
+#elif PLATFORM_RDA5981
+	return HAL_FlashWrite(buf, size, addr) ? EF_WRITE_ERR : EF_NO_ERR;
+#elif PLATFORM_TXW81X || PLATFORM_MT7687
 	HAL_FlashWrite(buf, size, addr);
 	return EF_NO_ERR;
 #elif PLATFORM_BEKEN
@@ -465,7 +477,7 @@ EfErrCode ef_port_write(uint32_t addr, const uint32_t* buf, size_t size)
  */
 void ef_port_env_lock(void)
 {
-#if configUSE_RECURSIVE_MUTEXES && PLATFORM_BL_NEW
+#if configUSE_RECURSIVE_MUTEXES && (PLATFORM_BL_NEW || PLATFORM_RDA5981)
 	xSemaphoreTakeRecursive(ef_mutex, 0xFFFFFFFF);
 #else
 	xSemaphoreTake(ef_mutex, 0xFFFFFFFF);
@@ -477,7 +489,7 @@ void ef_port_env_lock(void)
  */
 void ef_port_env_unlock(void)
 {
-#if configUSE_RECURSIVE_MUTEXES && PLATFORM_BL_NEW
+#if configUSE_RECURSIVE_MUTEXES && (PLATFORM_BL_NEW || PLATFORM_RDA5981)
 	xSemaphoreGiveRecursive(ef_mutex);
 #else
 	xSemaphoreGive(ef_mutex);

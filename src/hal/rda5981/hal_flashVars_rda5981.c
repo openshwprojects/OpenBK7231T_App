@@ -20,10 +20,11 @@ extern void InitEasyFlashIfNeeded();
 static int ReadFlashVars(void* target, int dataLen)
 {
 	InitEasyFlashIfNeeded();
-	int readLen;
-	ADDLOG_DEBUG(LOG_FEATURE_CFG, "ReadFlashVars: will read %d bytes", dataLen);
-	readLen = ef_get_env_blob(KV_KEY_FLASH_VARS, target, dataLen, NULL);
-	ADDLOG_DEBUG(LOG_FEATURE_CFG, "ReadFlashVars: really loaded %d bytes", readLen);
+	int readLen = ef_get_env_blob(KV_KEY_FLASH_VARS, target, dataLen, NULL);
+	if(dataLen != readLen)
+	{
+		memset(target, 0, dataLen);
+	}
 	g_loaded = 1;
 	return dataLen;
 }
@@ -36,15 +37,15 @@ static int SaveFlashVars(void* src, int dataLen)
 	res = ef_set_env_blob(KV_KEY_FLASH_VARS, src, dataLen);
 	if(res == EF_ENV_INIT_FAILED)
 	{
-		ADDLOG_DEBUG(LOG_FEATURE_CFG, "SaveFlashVars: EF_ENV_INIT_FAILED for %d bytes", dataLen);
+		ADDLOG_DEBUG(LOG_FEATURE_CFG, "%s: EF_ENV_INIT_FAILED for %d bytes", __func__, dataLen);
 		return 0;
 	}
 	if(res == EF_ENV_NAME_ERR)
 	{
-		ADDLOG_DEBUG(LOG_FEATURE_CFG, "SaveFlashVars: EF_ENV_ARG_ERR for %d bytes", dataLen);
+		ADDLOG_DEBUG(LOG_FEATURE_CFG, "%s: EF_ENV_ARG_ERR for %d bytes", __func__, dataLen);
 		return 0;
 	}
-	ADDLOG_DEBUG(LOG_FEATURE_CFG, "SaveFlashVars: saved %d bytes", dataLen);
+	ADDLOG_DEBUG(LOG_FEATURE_CFG, "%s: saved %d bytes", __func__, dataLen);
 	return dataLen;
 }
 
@@ -104,7 +105,6 @@ void HAL_FlashVars_SaveLED(byte mode, short brightness, short temperature, byte 
 
 	if(iChangesCount > 0)
 	{
-		ADDLOG_INFO(LOG_FEATURE_CFG, "####### Flash Save LED #######");
 		SaveFlashVars(&flash_vars, sizeof(flash_vars));
 	}
 }
@@ -179,4 +179,3 @@ void HAL_FlashVars_SaveTotalConsumption(float total_consumption)
 }
 
 #endif // PLATFORM_RDA5981
-
