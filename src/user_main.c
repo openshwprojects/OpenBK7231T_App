@@ -81,6 +81,8 @@ static int g_connectToWiFi = 0;
 static int g_reset = 0;
 // is connected to WiFi?
 static int g_bHasWiFiConnected = 0;
+// only our own connection to a WiFi, while g_bHasWiFiConnected is also set by a client on our access point
+static int g_bHasStationConnected = 0;
 // is Open Access point or a client?
 static int g_bOpenAccessPointMode = 0;
 // in safe mode, user can press a button to enter the unsafe one
@@ -509,6 +511,7 @@ void Main_OnWiFiStatusChange(int code)
 	{
 	case WIFI_STA_CONNECTING:
 		g_bHasWiFiConnected = 0;
+		g_bHasStationConnected = 0;
 		g_connectToWiFi = 120;
 		ADDLOGF_INFO("%s - WIFI_STA_CONNECTING - %i", __func__, code);
 		break;
@@ -516,7 +519,8 @@ void Main_OnWiFiStatusChange(int code)
 		// try to connect again in few seconds
 		// if we are already disconnected, why must we call disconnect again?
 #if PLATFORM_BEKEN
-		if (g_bHasWiFiConnected != 0)
+		// this runs inside the SDK's WiFi code, which crashes if its station is stopped during a failed scan
+		if (g_bHasStationConnected != 0)
 		{
 			HAL_DisconnectFromWifi();
 		}
@@ -530,6 +534,7 @@ void Main_OnWiFiStatusChange(int code)
 			g_connectToWiFi = 15;
 		}
 		g_bHasWiFiConnected = 0;
+		g_bHasStationConnected = 0;
 		g_timeSinceLastPingReply = -1;
 		ADDLOGF_INFO("%s - WIFI_STA_DISCONNECTED - %i", __func__, code);
 		break;
@@ -544,6 +549,7 @@ void Main_OnWiFiStatusChange(int code)
 			g_connectToWiFi = 60;
 		}
 		g_bHasWiFiConnected = 0;
+		g_bHasStationConnected = 0;
 		ADDLOGF_INFO("%s - WIFI_STA_AUTH_FAILED - %i", __func__, code);
 		break;
 	case WIFI_STA_CONNECTED:
@@ -552,6 +558,7 @@ void Main_OnWiFiStatusChange(int code)
 #endif		
 
 		g_bHasWiFiConnected = 1;
+		g_bHasStationConnected = 1;
 		ADDLOGF_INFO("%s - WIFI_STA_CONNECTED - %i", __func__, code);
 
 #if ALLOW_SSID2
@@ -592,7 +599,7 @@ void Main_OnWiFiStatusChange(int code)
 		ADDLOGF_INFO("%s - WIFI_AP_CONNECTED - %i", __func__, code);
 		break;
 	case WIFI_AP_FAILED:
-		g_bHasWiFiConnected = 0;
+		g_bHasWiFiConnected = g_bHasStationConnected;
 		ADDLOGF_INFO("%s - WIFI_AP_FAILED - %i", __func__, code);
 		break;
 	default:
@@ -886,6 +893,7 @@ void Main_OnEverySecond()
 				ADDLOGF_INFO("[Ping watchdog] No ping replies within %i seconds. Will try to reconnect.", g_timeSinceLastPingReply);
 				HAL_DisconnectFromWifi();
 				g_bHasWiFiConnected = 0;
+				g_bHasStationConnected = 0;
 				g_connectToWiFi = 10;
 				g_timeSinceLastPingReply = -1;
 			}
@@ -1012,6 +1020,7 @@ void Main_OnEverySecond()
 		{
 			HAL_DisconnectFromWifi();
 			g_bHasWiFiConnected = 0;
+			g_bHasStationConnected = 0;
 		}
 		g_openAP--;
 		if (0 == g_openAP)
