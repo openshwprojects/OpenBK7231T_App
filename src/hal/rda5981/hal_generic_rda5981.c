@@ -1,115 +1,86 @@
 #if PLATFORM_RDA5981
 
 #include "../hal_generic.h"
-#include "wland_flash.h"
-#include "rda_wdt_api.h"
-#include "wait_api.h"
+#include "../hal_ota.h"
+#include <string.h>
+#include <easyflash.h>
+#include "rda5981.h"
+#include "rda_ccfg_api.h"
+#include "rda_flash.h"
 
-static wdt_t obj;
-
-void HAL_RebootModule()
+void HAL_RebootModule(void)
 {
-	//rda_wdt_softreset();
-	rda_sys_softreset();
+	// Match RDA's hal_reboot and Mbed rda_sys_softreset. Restore the boot
+	// clocks and reset the MAC before returning control to the ROM.
+	__disable_irq();
+	rda_ccfg_ckrst();
+	rda_ccfg_perrst();
+	__DSB();
+	SCB->AIRCR = (0x5FAUL << SCB_AIRCR_VECTKEY_Pos) |
+		(SCB->AIRCR & SCB_AIRCR_PRIGROUP_Msk) | SCB_AIRCR_VECTRESET_Msk;
+	__DSB();
+	for (;;) __NOP();
 }
 
-void HAL_Delay_us(int delay)
+void HAL_Delay_us(int us)
 {
-	wait_us(delay);
-}
-
-void HAL_Configure_WDT()
-{
-	rda_wdt_init(&obj, 10);
-	rda_wdt_start(&obj);
-}
-
-void HAL_Run_WDT()
-{
-	rda_wdt_feed(&obj);
-}
-
-int HAL_FlashRead(char* buffer, int readlen, int startaddr)
-{
-	return rda5981_read_flash(0x18000000 + startaddr, (uint8_t*)buffer, readlen);
-}
-
-int HAL_FlashWrite(char* buf, unsigned int len, unsigned int addr)
-{
-	if(len == 0) return 0;
-	addr += 0x18000000;
-	int ret;
-	int left;
-	unsigned int addr_t, len_t;
-	char* temp_buf = NULL;
-	addr_t = addr & 0xffffff00;
-	len_t = addr - addr_t + len;
-	if(len_t % 256)
-		len_t += 256 - len_t % 256;
-	//printf("addr %x addr_t %x\r\n", addr, addr_t);
-	//printf("len %d len_t %d\r\n", len, len_t);
-	temp_buf = (char*)malloc(256);
-	if(temp_buf == NULL)
-		return -1;
-
-	ret = rda5981_read_flash(addr_t, temp_buf, 256);
-	if(ret)
-	{
-		free(temp_buf);
-		return -1;
+	CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
+	DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
+	while (us > 0) {
+		unsigned int interval = us > 1000 ? 1000 : us;
+		uint32_t cycles = interval * (SystemCoreClock / 1000000U);
+		uint32_t start = DWT->CYCCNT;
+		while ((uint32_t)(DWT->CYCCNT - start) < cycles) {}
+		us -= interval;
 	}
-	left = 256 - (addr - addr_t);
-	if(len < left)
-		memcpy(temp_buf + addr - addr_t, buf, len);//256-(addr-addr_t));
-	else
-		memcpy(temp_buf + addr - addr_t, buf, left);
-	ret = rda5981_write_flash(addr_t, temp_buf, 256);
-	if(ret)
-	{
-		free(temp_buf);
-		return -1;
-	}
+}
 
-	len_t -= 256;
-	buf += 256 - (addr - addr_t);
-	len -= 256 - (addr - addr_t);
-	addr_t += 256;
+void HAL_Configure_WDT(void)
+{
+	rda_ccfg_wdt_en();
+	RDA_WDT->WDTCFG = (RDA_WDT->WDTCFG & ~(15U << 11)) | (10U << 11);
+	RDA_WDT->WDTCFG |= 1U << 9;
+}
 
-	while(len_t != 0)
+void HAL_Run_WDT(void)
+{
+	RDA_WDT->WDTCFG |= 1U << 10;
+}
+
+int HAL_FlashRead(char *data, int len, int addr)
+{
+	return rda5981_read_flash(addr, data, len);
+}
+
+int HAL_FlashWrite(const void *src, unsigned int len, unsigned int addr)
+{
+	const unsigned char* data = src;
+	uint32_t page[64], check[64];
+	if(!data) return -1;
+	while(len)
 	{
-		//printf("len_t %d buf %x len %d addr_t %x\r\n", len_t, buf, len, addr_t);
-		if(len >= 256)
-		{
-			memcpy(temp_buf, buf, 256);
-		}
-		else
-		{
-			ret = rda5981_read_flash(addr_t, temp_buf, 256);
-			if(ret)
-			{
-				free(temp_buf);
-				return -1;
-			}
-			memcpy(temp_buf, buf, len);
-		}
-		ret = rda5981_write_flash(addr_t, temp_buf, 256);
-		if(ret)
-		{
-			free(temp_buf);
-			return -1;
-		}
-		len_t -= 256;
-		buf += 256;
-		len -= 256;
-		addr_t += 256;
+		unsigned int offset = addr % sizeof(page);
+		unsigned int base = addr - offset;
+		unsigned int n = sizeof(page) - offset;
+		if(n > len) n = len;
+		if(rda5981_read_flash(base, (char*)page, sizeof(page))) return -1;
+		// EasyFlash advances status bits with masks such as 0x7f then
+		// 0xbf. NOR programming leaves previously cleared bits at zero.
+		for(unsigned int i = 0; i < n; ++i)
+			((unsigned char*)page)[offset + i] &= data[i];
+		if(rda5981_write_flash(base, (char*)page, sizeof(page)) ||
+			rda5981_read_flash(base, (char*)check, sizeof(check)) ||
+			memcmp(page, check, sizeof(page))) return -1;
+		addr += n;
+		data += n;
+		len -= n;
 	}
-	free(temp_buf);
 	return 0;
 }
 
-int HAL_FlashEraseSector(int startaddr)
+int HAL_FlashEraseSector(unsigned int addr)
 {
-	return rda5981_erase_flash(0x18000000 + startaddr, 0x1000);
+	return rda5981_erase_flash(addr, EF_ERASE_MIN_SIZE);
 }
 
-#endif // PLATFORM_RDA5981
+#endif

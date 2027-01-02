@@ -1,4 +1,4 @@
-#ifdef PLATFORM_RDA5981
+#if PLATFORM_RDA5981
 
 #include "../../new_common.h"
 #include "../../logging/logging.h"
@@ -54,11 +54,8 @@ int HAL_PIN_CanThisPinBePWM(int index)
 	rdaPinMapping_t* pin = g_pins + index;
 	switch(pin->pin)
 	{
-		case PA_0:
 		case PA_1:
 		case PB_0:
-		case PB_1:
-		case PB_2:
 		case PB_3:
 		case PB_8:
 		case PD_0:
@@ -88,11 +85,12 @@ const char* HAL_PIN_GetPinNameAlias(int index)
 
 void RDA_GPIO_Init(rdaPinMapping_t* pin)
 {
-	if(pin->gpio != NULL || pin->irq != NULL)
+	if(pin->gpio != NULL)
 	{
 		return;
 	}
 	pin->gpio = os_malloc(sizeof(gpio_t));
+	if(!pin->gpio) return;
 	memset(pin->gpio, 0, sizeof(gpio_t));
 	gpio_init(pin->gpio, pin->pin);
 }
@@ -153,6 +151,7 @@ void HAL_PIN_Setup_Output(int index)
 {
 	if(index >= g_numPins)
 		return;
+	HAL_DetachInterrupt(index);
 	rdaPinMapping_t* pin = g_pins + index;
 	RDA_GPIO_Init(pin);
 	if(pin->gpio == NULL)
@@ -173,8 +172,27 @@ void HAL_PIN_PWM_Stop(int index)
 	pin->pwm = NULL;
 }
 
+static int pwmPeer(int index)
+{
+	switch(index)
+	{
+		case 0: return 24;
+		case 24: return 0;
+		case 8: return 22;
+		case 22: return 8;
+		case 25: return 27;
+		case 27: return 25;
+		default: return -1;
+	}
+}
+
 void HAL_PIN_PWM_Start(int index, int freq)
 {
+	int peer = pwmPeer(index);
+	if(peer >= 0 && g_pins[peer].pwm)
+		return; // never overwrite another output when loading legacy roles
+	if(index < 0 || freq < 1 || freq > 1000000)
+		return; // the driver needs a nonzero whole-microsecond period
 	if(index >= g_numPins || !HAL_PIN_CanThisPinBePWM(index))
 		return;
 	rdaPinMapping_t* pin = g_pins + index;
@@ -185,11 +203,13 @@ void HAL_PIN_PWM_Start(int index, int freq)
 	}
 	if(pin->gpio != NULL)
 	{
+		HAL_DetachInterrupt(index);
 		//gpio_deinit(pin->gpio);
 		os_free(pin->gpio);
 		pin->gpio = NULL;
 	}
 	pin->pwm = os_malloc(sizeof(pwmout_t));
+	if(!pin->pwm) return;
 	memset(pin->pwm, 0, sizeof(pwmout_t));
 	pwmout_init(pin->pwm, pin->pin);
 	pwmout_period_us(pin->pwm, 1000000 / freq);
@@ -209,46 +229,81 @@ unsigned int HAL_GetGPIOPin(int index)
 	return index;
 }
 
-OBKInterruptHandler g_handlers[PLATFORM_GPIO_MAX];
-OBKInterruptType g_modes[PLATFORM_GPIO_MAX];
-
-#include "gpio_irq_api.h"
-
-void RDA_Interrupt(uint32_t obkPinNum, gpio_irq_event event)
+typedef struct
 {
-	if (g_handlers[obkPinNum]) {
-		g_handlers[obkPinNum](obkPinNum);
+	OBKInterruptHandler handler;
+	int index;
+} rdaInterrupt_t;
+
+static rdaInterrupt_t interrupts[CHANNEL_NUM];
+
+// Replacing a handler can reuse its slot even if both channels are busy.
+static rdaInterrupt_t* irqSlot(int index)
+{
+	rdaInterrupt_t* available = NULL;
+	for(int i = 0; i < CHANNEL_NUM; i++)
+	{
+		if(!interrupts[i].handler)
+			available = &interrupts[i];
+		else if(interrupts[i].index == index)
+			return &interrupts[i];
 	}
+	return available;
 }
 
-void HAL_AttachInterrupt(int pinIndex, OBKInterruptType mode, OBKInterruptHandler function) {
-	g_handlers[pinIndex] = function;
-
-	rdaPinMapping_t *rda_irq = g_pins + pinIndex;
-	rda_irq->irq = os_malloc(sizeof(gpio_irq_t));
-	memset(rda_irq->irq, 0, sizeof(gpio_irq_t));
-
-	int rda_mode;
-	if (mode == INTERRUPT_RISING) {
-		rda_mode = IRQ_RISE;
-	}
-	else {
-		rda_mode = IRQ_FALL;
-	}
-	gpio_irq_init(rda_irq->irq, rda_irq->pin, RDA_Interrupt, pinIndex);
-	gpio_irq_set(rda_irq->irq, rda_mode, 1);
-	gpio_irq_enable(rda_irq->irq);
-
+static void RDA_Interrupt(void* arg)
+{
+	rdaInterrupt_t* slot = arg;
+	if(slot->handler)
+		slot->handler(slot->index);
 }
-void HAL_DetachInterrupt(int pinIndex) {
-	if (g_handlers[pinIndex] == 0) {
-		return; // already removed;
+
+void HAL_AttachInterrupt(int index, OBKInterruptType mode, OBKInterruptHandler function)
+{
+	if(!function || index < 0 || index >= g_numPins || gpio_irq_selector(index) < 0 ||
+		g_pins[index].pwm || !irqSlot(index))
+		return;
+	gpio_irq_event event;
+	switch(mode)
+	{
+		case INTERRUPT_RISING:  event = IRQ_RISE; break;
+		case INTERRUPT_FALLING: event = IRQ_FALL; break;
+		case INTERRUPT_CHANGE:  event = IRQ_BOTH; break;
+		default: return;
 	}
-	rdaPinMapping_t *rda_irq = g_pins + pinIndex;
-	gpio_irq_free(rda_irq->irq);
-	os_free(rda_irq->irq);
-	rda_irq->irq = NULL;
-	g_handlers[pinIndex] = 0;
+	if(!g_pins[index].gpio)
+		HAL_PIN_Setup_Input(index);
+	// Publish the callback and its pad together, before arming the trigger.
+	uint32_t mask = __get_PRIMASK();
+	__disable_irq();
+	gpio_t* gpio = g_pins[index].gpio;
+	rdaInterrupt_t* slot = irqSlot(index);
+	bool attached = gpio && slot && !gpio_irq_init(gpio, (uint32_t)RDA_Interrupt, (uint32_t)slot);
+	if(attached)
+	{
+		gpio_dir(gpio, PIN_INPUT);
+		slot->index = index;
+		slot->handler = function;
+		gpio_irq_set(gpio, event, 1);
+	}
+	__set_PRIMASK(mask);
+	if(!attached)
+		addLogAdv(LOG_WARN, LOG_FEATURE_CFG, "Cannot attach GPIO interrupt on IO%i", index);
+}
+
+void HAL_DetachInterrupt(int index)
+{
+	if(index < 0 || index >= g_numPins)
+		return;
+	uint32_t mask = __get_PRIMASK();
+	__disable_irq();
+	rdaInterrupt_t* slot = irqSlot(index);
+	if(slot && slot->handler)
+	{
+		gpio_irq_free(g_pins[index].gpio);
+		slot->handler = NULL;
+	}
+	__set_PRIMASK(mask);
 }
 
 #endif // PLATFORM_RDA5981

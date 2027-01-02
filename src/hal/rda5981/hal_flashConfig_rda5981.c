@@ -8,22 +8,21 @@ void InitEasyFlashIfNeeded()
 {
 	if(g_easyFlash_Ready == 0)
 	{
-		easyflash_init();
-		g_easyFlash_Ready = 1;
+		g_easyFlash_Ready = easyflash_init() == EF_NO_ERR;
 	}
 }
 
 int HAL_Configuration_ReadConfigMemory(void* target, int dataLen)
 {
 	InitEasyFlashIfNeeded();
+	if (!g_easyFlash_Ready) return -1;
 	return ef_get_env_blob("ObkCfg", target, dataLen, NULL);
 }
 
 int HAL_Configuration_SaveConfigMemory(void* src, int dataLen)
 {
 	InitEasyFlashIfNeeded();
-	ef_set_env_blob("ObkCfg", src, dataLen);
-	return 1;
+	return g_easyFlash_Ready && ef_set_env_blob("ObkCfg", src, dataLen) == EF_NO_ERR;
 }
 
 #endif // PLATFORM_RDA5981

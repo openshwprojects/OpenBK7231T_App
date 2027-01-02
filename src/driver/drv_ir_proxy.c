@@ -31,7 +31,7 @@ static portMUX_TYPE mux = portMUX_INITIALIZER_UNLOCKED;
 #elif LINUX || WINDOWS
 #define noInterrupts() 
 #define interrupts() 
-#elif PLATFORM_TXW81X || PLATFORM_RDA5981
+#elif PLATFORM_TXW81X
 #define noInterrupts()
 #define interrupts()
 #else

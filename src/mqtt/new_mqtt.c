@@ -20,7 +20,7 @@
 #ifndef WINDOWS
 #include <lwip/dns.h>
 #endif
-#if PLATFORM_ESPIDF
+#if PLATFORM_ESPIDF || PLATFORM_RDA5981
 #include <lwip/tcpip.h>
 #endif
 
@@ -171,7 +171,7 @@ int getLenData(int *len, unsigned char *data, int maxlen){
 }
 
 static SemaphoreHandle_t g_mutex = 0;
-#if PLATFORM_ESPIDF
+#if PLATFORM_ESPIDF || PLATFORM_RDA5981
 static SemaphoreHandle_t g_rx_mutex = 0;
 #endif
 
@@ -181,6 +181,9 @@ static bool MQTT_Mutex_Take(int del) {
 	if (g_mutex == 0)
 	{
 		g_mutex = xSemaphoreCreateMutex();
+#if !WINDOWS
+		if (!g_mutex) return false;
+#endif
 	}
 	taken = xSemaphoreTake(g_mutex, del);
 	if (taken == pdTRUE) {
@@ -196,7 +199,7 @@ static void MQTT_Mutex_Free()
 
 static bool MQTT_RX_Mutex_Take(int del)
 {
-#if PLATFORM_ESPIDF
+#if PLATFORM_ESPIDF || PLATFORM_RDA5981
 	if (g_rx_mutex == 0) {
 		return false;
 	}
@@ -208,7 +211,7 @@ static bool MQTT_RX_Mutex_Take(int del)
 
 static void MQTT_RX_Mutex_Free()
 {
-#if PLATFORM_ESPIDF
+#if PLATFORM_ESPIDF || PLATFORM_RDA5981
 	xSemaphoreGive(g_rx_mutex);
 #else
 	MQTT_Mutex_Free();
@@ -1285,7 +1288,7 @@ static void mqtt_connection_cb(mqtt_client_t* client, void* arg, mqtt_connection
 static ip_addr_t mqtt_ip_resolved;
 static volatile int dns_in_progress_time;
 static volatile bool dns_resolved;
-void dnsFound(const char *name, ip_addr_t *ipaddr, void *arg) 
+void dnsFound(const char *name, ip_addr_t *ipaddr, void *arg)
 {       
 
 	if (NULL != ipaddr)
@@ -1874,8 +1877,8 @@ static BENCHMARK_TEST_INFO* info = NULL;
 #if WINDOWS
 
 #elif PLATFORM_BL602 || PLATFORM_W600 || PLATFORM_W800 || PLATFORM_ESPIDF || PLATFORM_TR6260 \
-	|| PLATFORM_REALTEK || PLATFORM_ECR6600 || PLATFORM_ESP8266 || PLATFORM_TXW81X || PLATFORM_RDA5981 || PLATFORM_LN8825 \
-	|| PLATFORM_BL616 || PLATFORM_GD32VW553 || PLATFORM_MT7687
+	|| PLATFORM_REALTEK || PLATFORM_ECR6600 || PLATFORM_ESP8266 || PLATFORM_TXW81X || PLATFORM_LN8825 \
+	|| PLATFORM_BL616 || PLATFORM_GD32VW553 || PLATFORM_MT7687 || PLATFORM_RDA5981
 static void mqtt_timer_thread(void* param)
 {
 	while (1)
@@ -1916,12 +1919,10 @@ commandResult_t MQTT_StartMQTTTestThread(const void* context, const char* cmd, c
 #if WINDOWS
 
 #elif PLATFORM_BL602 || PLATFORM_W600 || PLATFORM_W800 || PLATFORM_ESPIDF || PLATFORM_TR6260 \
-	|| PLATFORM_REALTEK || PLATFORM_ECR6600 || PLATFORM_ESP8266 || PLATFORM_LN8825 || PLATFORM_BL616 || PLATFORM_GD32VW553 || PLATFORM_MT7687
+	|| PLATFORM_REALTEK || PLATFORM_ECR6600 || PLATFORM_ESP8266 || PLATFORM_LN8825 || PLATFORM_BL616 || PLATFORM_GD32VW553 || PLATFORM_MT7687 || PLATFORM_RDA5981
 	xTaskCreate(mqtt_timer_thread, "mqtt", 1024, (void*)info, 15, NULL);
 #elif PLATFORM_TXW81X
 	os_task_create("mqtt", mqtt_timer_thread, (void*)info, 15, 0, NULL, 1024);
-#elif PLATFORM_RDA5981
-	rda_thread_new("mqtt", mqtt_timer_thread, NULL, 1024, osPriorityNormal);
 #elif PLATFORM_XRADIO || PLATFORM_LN882H
 	OS_TimerSetInvalid(&timer);
 	if (OS_TimerCreate(&timer, OS_TIMER_PERIODIC, MQTT_Test_Tick, (void*)info, MQTT_TMR_DURATION) != OS_OK)
@@ -2023,7 +2024,7 @@ void MQTT_init()
 #ifdef WINDOWS
 	mqtt_client = 0;
 #endif
-#if PLATFORM_ESPIDF
+#if PLATFORM_ESPIDF || PLATFORM_RDA5981
 	// Create this before connecting; receive callbacks run in the TCP/IP task.
 	if (g_rx_mutex == 0) {
 		g_rx_mutex = xSemaphoreCreateMutex();
