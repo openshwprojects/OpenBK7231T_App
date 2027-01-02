@@ -554,6 +554,14 @@ void Main_OnWiFiStatusChange(int code)
 		g_bHasWiFiConnected = 1;
 		ADDLOGF_INFO("%s - WIFI_STA_CONNECTED - %i", __func__, code);
 
+		// re-arm the ping watchdog, a reconnect into a dead network gets no ping reply to do it
+		if (g_bPingWatchDogStarted && g_timeSinceLastPingReply == -1) {
+			const char* pingTargetServer = CFG_GetPingHost();
+			if ((pingTargetServer != NULL) && (strlen(pingTargetServer) > 0)) {
+				g_timeSinceLastPingReply = 0;
+			}
+		}
+
 #if ALLOW_SSID2
 		g_SSIDSwitchCnt = 0;
 #endif
