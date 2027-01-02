@@ -1064,6 +1064,25 @@ static commandResult_t CMD_Disconnect(const void *context, const char *cmd, cons
 	return CMD_RES_OK;
 }
 
+// Adds a console command to read the current WiFi RSSI (signal strength in dBm).
+// Optional argument: a channel index to publish the value to, so it can be used
+// with 'if $CHn < X then ...' scripting (eg. simple roaming scripts that force
+// a reconnect when signal is weak).
+int HAL_GetWifiStrength();
+static commandResult_t CMD_GetRSSI(const void *context, const char *cmd, const char *args, int cmdFlags)
+{
+	int rssi = HAL_GetWifiStrength();
+	Tokenizer_TokenizeString(args, 0);
+	if (Tokenizer_GetArgsCount() >= 1) {
+		int ch = Tokenizer_GetArgInteger(0);
+		if (ch >= 0) {
+			CHANNEL_Set(ch, rssi, 0);
+		}
+	}
+	ADDLOG_INFO(LOG_FEATURE_CMD, "WiFi RSSI: %i dBm", rssi);
+	return CMD_RES_OK;
+}
+
 #if MQTT_USE_TLS
 static commandResult_t CMD_WebServer(const void* context, const char* cmd, const char* args, int cmdFlags) {	
 	int arg_count;
@@ -1237,6 +1256,11 @@ void CMD_Init_Early() {
 	// cmddetail:"fn":"CMD_Disconnect","file":"cmnds/cmd_main.c","requires":"",
 	// cmddetail:"examples":""}
 	CMD_RegisterCommand("Disconnect", CMD_Disconnect, NULL);
+	//cmddetail:{"name":"getRSSI","args":"[OptionalChannelIndex]",
+	//cmddetail:"descr":"Reads the current WiFi RSSI (signal strength, dBm). Logs it, and if a channel index is given, publishes the value to that channel so it can be used with 'if $CHn < X then ...' scripting (eg. force a reconnect via Disconnect when signal is weak).",
+	//cmddetail:"fn":"CMD_GetRSSI","file":"cmnds/cmd_main.c","requires":"",
+	//cmddetail:"examples":"getRSSI 1"}
+	CMD_RegisterCommand("getRSSI", CMD_GetRSSI, NULL);
 
 #if MQTT_USE_TLS
 	//cmddetail:{"name":"WebServer","args":"[0 - Stop / 1 - Start]",
