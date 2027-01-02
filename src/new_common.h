@@ -1394,6 +1394,14 @@ void usleep(int r);
 
 #define RESTARTS_REQUIRED_FOR_SAFE_MODE 4
 
+// If a boot never reaches WIFI_STA_CONNECTED (e.g. the configured SSID is simply wrong
+// or unreachable), the normal retry path (WIFI_STA_AUTH_FAILED / WIFI_STA_DISCONNECTED
+// in Main_OnWiFiStatusChange) retries forever with no automatic recovery -- unlike an
+// empty SSID or the cross-reboot safe-mode counter, neither of which that case trips.
+// After this many seconds with no successful connection this boot, give up once and
+// open the fallback AP so the unit stays recoverable without physical access.
+#define WIFI_NEVER_CONNECTED_AP_FALLBACK_SECONDS 900
+
 // linear mapping function --> https://www.arduino.cc/reference/en/language/functions/math/map/
 #define MAP(x, in_min, in_max, out_min, out_max) (x - in_min) * (out_max - out_min) / (in_max - in_min) + out_min;
 
