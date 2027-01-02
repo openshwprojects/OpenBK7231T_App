@@ -114,15 +114,18 @@ const char* strcasestr(const char* str1, const char* str2)
 // where is buffer with [64] bytes?
 // 2022-11-02 update: It was also causing crash on OpenBL602. Original strdup was crashing while my strdup works.
 // Let's just rename test_strdup to strdup and let it be our main correct strdup
-#if !defined(PLATFORM_W600) && !defined(WINDOWS) && !defined(PLATFORM_ECR6600) && !PLATFORM_REALTEK_NEW && !PLATFORM_BL_NEW
-// W800 builds this as OBK_strdup to keep the SDK symbol separate.
+#if !defined(WINDOWS) && !defined(PLATFORM_ECR6600) && !PLATFORM_REALTEK_NEW && !PLATFORM_BL_NEW
+// W600 and W800 build this as OBK_strdup to keep the SDK symbol separate.
 char *strdup(const char *s)
 {
     char *res;
     size_t len;
 
-    //if (s == NULL)
-    //    return NULL;
+#if PLATFORM_W600
+    // Preserve the W600 SDK helper's NULL-input behaviour.
+    if (s == NULL)
+        return NULL;
+#endif
 
     len = strlen(s);
     res = malloc(len + 1);
