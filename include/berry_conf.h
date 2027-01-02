@@ -15,7 +15,7 @@
  * Default: 0
  **/
 #ifndef BE_DEBUG
-#define BE_DEBUG 1
+#define BE_DEBUG 0
 #endif
 
 /* Macro: BE_LONGLONG_INT
