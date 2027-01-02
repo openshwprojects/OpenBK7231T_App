@@ -11,6 +11,7 @@
 #include "../../driver/drv_public.h"
 #include "../../driver/drv_bl_shared.h"
 #include "BkDriverFlash.h"
+#include "lwip/sockets.h"
 
 static unsigned char *sector = (void *)0;
 
@@ -262,52 +263,54 @@ int otarequest(const char *urlin){
 
 int http_rest_post_flash(http_request_t* request, int startaddr, int maxaddr)
 {
-	int total = 0;
-	int towrite = request->bodylen;
-	char* writebuf = request->bodystart;
-	int writelen = request->bodylen;
-    int initial_addr = startaddr;
+	int remaining = request->contentLength;
+	int len = request->bodylen;
 
-	ADDLOG_DEBUG(LOG_FEATURE_OTA, "OTA post len %d", request->contentLength);
-
-	if (request->contentLength >= 0)
+	if (!request->bodystart || len < 0 || len > remaining || remaining <= 0 ||
+		startaddr <= 0xff000 || startaddr > maxaddr || remaining > maxaddr - startaddr)
 	{
-		towrite = request->contentLength;
+		return http_rest_error(request, 400, "invalid flash upload length or address");
 	}
 
-	if (writelen < 0 || towrite <= 0 || startaddr < 0 || startaddr > maxaddr
-		|| towrite > maxaddr - startaddr)
-	{
-		ADDLOG_DEBUG(LOG_FEATURE_OTA, "ABORTED: %d bytes to write", towrite);
-		return http_rest_error(request, -20, "invalid length, or end beyond maxaddr");
+#if !NEW_TCP_SERVER && LWIP_SO_RCVTIMEO
+	// Legacy sockets may have no timeout. Bound the wait before starting a flash write.
+#if LWIP_SO_SNDRCVTIMEO_NONSTANDARD
+	int timeout = 30000;
+#else
+	struct timeval timeout = { 30, 0 };
+#endif
+	if (setsockopt(request->fd, SOL_SOCKET, SO_RCVTIMEO, (const char *)&timeout, sizeof(timeout)) < 0)
+		return http_rest_error(request, 500, "cannot set upload timeout");
+#endif
+
+	if (!init_ota(startaddr))
+		return http_rest_error(request, 500, "flash busy");
+	if (!sector) {
+		close_ota();
+		return http_rest_error(request, 500, "no flash buffer");
 	}
 
-	init_ota(startaddr);
-
-	do
+	add_otadata((unsigned char *)request->bodystart, len);
+	remaining -= len;
+	while (remaining > 0)
 	{
-		//ADDLOG_DEBUG(LOG_FEATURE_OTA, "%d bytes to write", writelen);
-		add_otadata((unsigned char*)writebuf, writelen);
-		total += writelen;
-		startaddr += writelen;
-		towrite -= writelen;
-		if (towrite > 0)
+		int count = remaining < request->receivedLenmax ? remaining : request->receivedLenmax;
+		len = recv(request->fd, request->received, count, 0);
+		if (len <= 0)
 		{
-			writebuf = request->received;
-			writelen = recv(request->fd, writebuf, request->receivedLenmax, 0);
-			if (writelen < 0)
-			{
-				ADDLOG_DEBUG(LOG_FEATURE_OTA, "recv returned %d - end of data - remaining %d", writelen, towrite);
-			}
+			// Release the buffer without padding and writing an unfinished sector.
+			sectorlen = 0;
+			close_ota();
+			return http_rest_error(request, 400, "incomplete flash upload");
 		}
-	} while ((towrite > 0) && (writelen >= 0));
+		add_otadata((unsigned char *)request->received, len);
+		remaining -= len;
+	}
 	close_ota();
-	ADDLOG_DEBUG(LOG_FEATURE_OTA, "%d total bytes written", total);
 	http_setup(request, httpMimeTypeJson);
-	hprintf255(request, "{\"size\":%d}", total);
+	hprintf255(request, "{\"size\":%d}", request->contentLength);
 	poststr(request, NULL);
-	if(initial_addr == START_ADR_OF_BK_PARTITION_OTA) CFG_IncrementOTACount();
+	if (startaddr == START_ADR_OF_BK_PARTITION_OTA)
+		CFG_IncrementOTACount();
 	return 0;
 }
-
-
