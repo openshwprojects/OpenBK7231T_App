@@ -13,6 +13,9 @@
 #include "../new_cfg.h"
 #include "../new_cfg.h"
 #include "../cmnds/cmd_public.h"
+#if PLATFORM_BK7236
+#include "../../platforms/BK7236/main/bk7236_factory.h"
+#endif
 
 #if PLATFORM_BEKEN || WINDOWS
 
@@ -192,7 +195,7 @@ static commandResult_t CMD_LFS_Size(const void *context, const char *cmd, const 
         return CMD_RES_OK;
     }
 
-#if PLATFORM_ESPIDF || PLATFORM_RTL8720D || PLATFORM_BL602 || PLATFORM_ESP8266 || PLATFORM_REALTEK_NEW || PLATFORM_BL_NEW
+#if PLATFORM_ESPIDF || PLATFORM_RTL8720D || PLATFORM_BL602 || PLATFORM_ESP8266 || PLATFORM_REALTEK_NEW || PLATFORM_BL_NEW || PLATFORM_BK7236
 	ADDLOG_ERROR(LOG_FEATURE_CMD, PLATFORM_MCU_NAME" doesn't support changing LFS size");
 	return CMD_RES_ERROR;
 #endif
@@ -350,7 +353,7 @@ static commandResult_t CMD_LFS_Format(const void *context, const char *cmd, cons
             LFS_Size = newsize = (flash_size_8720 << 20) - LFS_Start;
             break;
     }
-#elif PLATFORM_ARMINO
+#elif PLATFORM_ARMINO && !PLATFORM_BK7236
     extern uint32_t g_ota_end_addr;
     LFS_Start = newstart = g_ota_end_addr - 0x1000 - newsize;
 #endif
@@ -529,6 +532,10 @@ void LFSAddCmds(){
 
 
 void init_lfs(int create){
+#if PLATFORM_BK7236
+    if (!BK7236_StorageLayoutSupported())
+        return;
+#endif
     if (!lfs_initialised){
         uint32_t newsize = CFG_GetLFS_Size();
 
@@ -641,7 +648,7 @@ void init_lfs(int create){
         }
         ADDLOGF_INFO("8721DA/8720E Detected Flash Size: %i MB, adjusting LFS, start: 0x%X, size: 0x%X", flash_size_8720, newstart, newsize);
         CFG_SetLFS_Size(newsize);
-#elif PLATFORM_ARMINO
+#elif PLATFORM_ARMINO && !PLATFORM_BK7236
         extern uint32_t g_ota_end_addr;
         LFS_Start = newstart = g_ota_end_addr - 0x1000 - newsize;
 #endif
@@ -1200,8 +1207,12 @@ static int lfs_read(const struct lfs_config* c, lfs_block_t block,
 	startAddr += block * LFS_BLOCK_SIZE;
 	startAddr += off;
 
+#if PLATFORM_BK7236
+	res = HAL_FlashRead(buffer, size, startAddr) == (int)size ? LFS_ERR_OK : LFS_ERR_IO;
+#else
 	HAL_FlashRead(buffer, size, startAddr);
 	res = LFS_ERR_OK;
+#endif
 	return res;
 }
 
@@ -1217,8 +1228,12 @@ static int lfs_write(const struct lfs_config* c, lfs_block_t block,
 	startAddr += block * LFS_BLOCK_SIZE;
 	startAddr += off;
 
+#if PLATFORM_BK7236
+	res = HAL_FlashWrite((char *)buffer, size, startAddr) == 0 ? LFS_ERR_OK : LFS_ERR_IO;
+#else
 	HAL_FlashWrite(buffer, size, startAddr);
 	res = LFS_ERR_OK;
+#endif
 	return res;
 }
 
@@ -1233,8 +1248,12 @@ static int lfs_erase(const struct lfs_config* c, lfs_block_t block)
 	unsigned int startAddr = LFS_Start;
 	startAddr += block * LFS_BLOCK_SIZE;
 
+#if PLATFORM_BK7236
+	res = HAL_FlashEraseSector(startAddr) == 0 ? LFS_ERR_OK : LFS_ERR_IO;
+#else
 	HAL_FlashEraseSector(startAddr);
 	res = LFS_ERR_OK;
+#endif
 	return res;
 }
 

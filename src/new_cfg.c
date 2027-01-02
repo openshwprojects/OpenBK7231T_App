@@ -514,6 +514,31 @@ void CFG_SetMac(char *mac) {
 	}
 }
 void CFG_Save_IfThereArePendingChanges() {
+#if PLATFORM_BK7236
+	static bool saving;
+	if (__atomic_test_and_set(&saving, __ATOMIC_ACQUIRE))
+		return;
+	if (g_cfg_pendingChanges > 0) {
+		mainConfig_t *snapshot = os_malloc(sizeof(*snapshot));
+		if (snapshot) {
+			// Subsequent setters can queue another save while flash is busy.
+			g_cfg_pendingChanges = 0;
+			memcpy(snapshot, &g_cfg, sizeof(*snapshot));
+			snapshot->version = MAIN_CFG_VERSION;
+			snapshot->changeCounter++;
+			snapshot->crc = CFG_CalcChecksum(snapshot);
+			if (HAL_Configuration_SaveConfigMemory(snapshot, sizeof(*snapshot)) == sizeof(*snapshot)) {
+				g_cfg.version = snapshot->version;
+				g_cfg.changeCounter = snapshot->changeCounter;
+				g_cfg.crc = snapshot->crc;
+			} else {
+				g_cfg_pendingChanges = 1;
+			}
+			os_free(snapshot);
+		}
+	}
+	__atomic_clear(&saving, __ATOMIC_RELEASE);
+#else
 	if(g_cfg_pendingChanges > 0) {
 		g_cfg.version = MAIN_CFG_VERSION;
 		g_cfg.changeCounter++;
@@ -521,6 +546,7 @@ void CFG_Save_IfThereArePendingChanges() {
 		HAL_Configuration_SaveConfigMemory(&g_cfg,sizeof(g_cfg));
 		g_cfg_pendingChanges = 0;
 	}
+#endif
 }
 void CFG_DeviceGroups_SetName(const char *s) {
 	// this will return non-zero if there were any changes
@@ -753,11 +779,15 @@ void CFG_SetLFS_Size(uint32_t value) {
 }
 
 uint32_t CFG_GetLFS_Size() {
+#if PLATFORM_BK7236
+	return LFS_BLOCKS_DEFAULT_LEN;
+#else
 	uint32_t size = g_cfg.LFS_Size;
 	if (size == 0){
 		size = LFS_BLOCKS_DEFAULT_LEN;
 	}
 	return size;
+#endif
 }
 // time to write log messages to lfs (0=disabled)
 uint8_t CFG_Get_log2lfs() {

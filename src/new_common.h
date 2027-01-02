@@ -1181,7 +1181,12 @@ typedef int OSStatus;
 
 #define printf(...) addLog(__VA_ARGS__)
 
+#if PLATFORM_BK7236
+#define OBK_OTA_EXTENSION ".bin"
+#define OBK_OTA_NAME_EXTENSION "_PCZL"
+#else
 #define OBK_OTA_EXTENSION ".rbl"
+#endif
 
 #elif PLATFORM_RTL8196C
 

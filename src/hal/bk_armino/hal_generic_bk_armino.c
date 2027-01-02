@@ -29,8 +29,12 @@ void HAL_Run_WDT()
 
 int HAL_FlashRead(char* buffer, int readlen, int startaddr)
 {
+#if PLATFORM_BK7236
+	return bk_flash_read_bytes(startaddr, (uint8_t*)buffer, readlen) == BK_OK ? readlen : -1;
+#else
 	bk_flash_read_bytes(startaddr, (uint8_t*)buffer, (unsigned long)readlen);
 	return readlen;
+#endif
 }
 
 int HAL_FlashWrite(char* buf, unsigned int len, unsigned int addr)
@@ -40,12 +44,17 @@ int HAL_FlashWrite(char* buf, unsigned int len, unsigned int addr)
 	{
 		bk_flash_set_protect_type(FLASH_PROTECT_NONE);
 	}
-	bk_flash_write_bytes(addr, (const uint8_t*)buf, len);
+	bk_err_t result = bk_flash_write_bytes(addr, (const uint8_t*)buf, len);
 	if(FLASH_PROTECT_NONE != protect_type)
 	{
 		bk_flash_set_protect_type(protect_type);
 	}
+#if PLATFORM_BK7236
+	return result;
+#else
+	(void)result;
 	return 0;
+#endif
 }
 
 int HAL_FlashEraseSector(int startaddr)
@@ -55,12 +64,17 @@ int HAL_FlashEraseSector(int startaddr)
 	{
 		bk_flash_set_protect_type(FLASH_PROTECT_NONE);
 	}
-	bk_flash_erase_sector(startaddr & 0x00FFF000);
+	bk_err_t result = bk_flash_erase_sector(startaddr & 0x00FFF000);
 	if(FLASH_PROTECT_NONE != protect_type)
 	{
 		bk_flash_set_protect_type(protect_type);
 	}
+#if PLATFORM_BK7236
+	return result;
+#else
+	(void)result;
 	return 0;
+#endif
 }
 
 #endif // PLATFORM_ARMINO
