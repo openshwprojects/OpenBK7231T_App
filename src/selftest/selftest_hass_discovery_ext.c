@@ -730,6 +730,54 @@ void Test_HassDiscovery_Enum() {
 	SELFTEST_ASSERT_HAS_MQTT_JSON_SENT_ANY("homeassistant/select", true, 0, 0, "command_template", "{{ {'One Switch':'1', 'Zero':'0', 'Three':'3', 'Undefined':'99999'}[value] | default(99999) }}");
 }
 
+void Test_HassDiscovery_SelectCategory() {
+	const char *shortName = "SelectCategory";
+	const char *fullName = "Windows Fake Select";
+	const char *mqttName = "testSelectCategory";
+
+	SIM_ClearOBK(shortName);
+	SIM_ClearAndPrepareForMQTTTesting(mqttName, "bekens");
+
+	CFG_SetShortDeviceName(shortName);
+	CFG_SetDeviceName(fullName);
+
+	CMD_ExecuteCommand("SetChannelType 4 OffOnRemember", 0);
+	CMD_ExecuteCommand("SetChannelType 5 OffOnRemember", 0);
+	CMD_ExecuteCommand("SetChannelType 20 Enum", 0);
+	CMD_ExecuteCommand("SetChannelEnum 20 1:Ok 0:Bad", 0);
+
+	SELFTEST_ASSERT(CMD_ExecuteCommand("SetChannelEntityCategory 4 config", 0) == CMD_RES_OK);
+	SELFTEST_ASSERT(CMD_ExecuteCommand("SetChannelEntityCategory 20 Diagnostic", 0) == CMD_RES_OK);
+	SELFTEST_ASSERT(CMD_ExecuteCommand("SetChannelEntityCategory 5", 0) == CMD_RES_NOT_ENOUGH_ARGUMENTS);
+	SELFTEST_ASSERT(CMD_ExecuteCommand("SetChannelEntityCategory 5 other", 0) == CMD_RES_BAD_ARGUMENT);
+	SELFTEST_ASSERT(CMD_ExecuteCommand("SetChannelEntityCategory -1 config", 0) == CMD_RES_BAD_ARGUMENT);
+	SELFTEST_ASSERT(CMD_ExecuteCommand("SetChannelEntityCategory 64 config", 0) == CMD_RES_BAD_ARGUMENT);
+
+	SIM_ClearMQTTHistory();
+	CMD_ExecuteCommand("scheduleHADiscovery 1", 0);
+	Sim_RunSeconds(5, false);
+
+	SELFTEST_ASSERT_HAS_MQTT_JSON_SENT_ANY_TWOKEY("homeassistant/select", true, 0, 0,
+		"state_topic", "~/4/get", "entity_category", "config");
+	SELFTEST_ASSERT_HAS_MQTT_JSON_SENT_ANY_TWOKEY("homeassistant/select", true, 0, 0,
+		"state_topic", "~/20/get", "entity_category", "diagnostic");
+	// channel 5 has no category set
+	SELFTEST_ASSERT_HAS_MQTT_JSON_SENT_ANY("homeassistant/select/Windows_Fake_Select_select_5", true, 0, 0, "state_topic", "~/5/get");
+	SELFTEST_ASSERT_HAS_NOT_MQTT_JSON_SENT_ANY("homeassistant/select/Windows_Fake_Select_select_5", true, 0, 0, "entity_category", "config");
+	SELFTEST_ASSERT_HAS_NOT_MQTT_JSON_SENT_ANY("homeassistant/select/Windows_Fake_Select_select_5", true, 0, 0, "entity_category", "diagnostic");
+
+	// none restores the default
+	CMD_ExecuteCommand("SetChannelEntityCategory 4 none", 0);
+	CMD_ExecuteCommand("SetChannelEntityCategory 20 none", 0);
+	SIM_ClearMQTTHistory();
+	CMD_ExecuteCommand("scheduleHADiscovery 1", 0);
+	Sim_RunSeconds(5, false);
+
+	SELFTEST_ASSERT_HAS_MQTT_JSON_SENT_ANY("homeassistant/select", true, 0, 0, "state_topic", "~/4/get");
+	SELFTEST_ASSERT_HAS_NOT_MQTT_JSON_SENT_ANY("homeassistant/select", true, 0, 0, "entity_category", "config");
+	SELFTEST_ASSERT_HAS_NOT_MQTT_JSON_SENT_ANY("homeassistant/select", true, 0, 0, "entity_category", "diagnostic");
+}
+
 void Test_HassDiscovery_ReadOnlyEnum() {
 	const char *shortName = "ReadOnlyEnumtest";
 	const char *fullName = "Windows Fake ReadOnlyEnum";
@@ -803,6 +851,7 @@ void Test_HassDiscovery_Ext() {
 	Test_HassDiscovery_Channel_Ph();
 
 	Test_HassDiscovery_Enum();
+	Test_HassDiscovery_SelectCategory();
 	Test_HassDiscovery_ReadOnlyEnum();
 	
 }
