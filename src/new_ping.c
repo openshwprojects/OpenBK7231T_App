@@ -146,41 +146,46 @@ static u8_t ping_recv(void *arg, struct raw_pcb *pcb, struct pbuf *p, const ip_a
 {
 	unsigned int ms;
 	struct icmp_echo_hdr iecho;
-  LWIP_UNUSED_ARG(arg);
-  LWIP_UNUSED_ARG(pcb);
-  LWIP_UNUSED_ARG(addr);
-  LWIP_ASSERT("p != NULL", p != NULL);
-
-#if PLATFORM_RTL8196C
-	// The RTL8196C lwIP shim provides contiguous receive buffers.
-	if ((p->tot_len >= (PBUF_IP_HLEN + sizeof(iecho))) &&
-		(p->len >= (PBUF_IP_HLEN + sizeof(iecho)))) {
-		memcpy(&iecho, (const u8_t *)p->payload + PBUF_IP_HLEN, sizeof(iecho));
-#else
-	if ((p->tot_len >= (PBUF_IP_HLEN + sizeof(struct icmp_echo_hdr))) &&
-		pbuf_copy_partial(p, &iecho, sizeof(iecho), PBUF_IP_HLEN) == sizeof(iecho)) {
+#if !PLATFORM_RTL8196C
+	u8_t version_ihl;
+	u16_t ip_hlen;
 #endif
 
-		if ((iecho.id == PING_ID) && (iecho.seqno == lwip_htons(ping_seq_num))) {
-    //  LWIP_DEBUGF( PING_DEBUG, ("ping: recv "));
-    // ip_addr_debug_print(PING_DEBUG, addr);
-	  ms = (sys_now()-ping_time);
-    //  LWIP_DEBUGF( PING_DEBUG, (" %"U32_F" ms\n", ms));
-	  ping_received++;
+	LWIP_UNUSED_ARG(arg);
+	LWIP_UNUSED_ARG(pcb);
+	LWIP_UNUSED_ARG(addr);
+	LWIP_ASSERT("p != NULL", p != NULL);
+
+#if PLATFORM_RTL8196C
+	// The shim synthesizes a contiguous reply with a zero-filled prefix.
+	if (p->tot_len < PBUF_IP_HLEN + sizeof(iecho) || p->len < PBUF_IP_HLEN + sizeof(iecho)) {
+		return 0;
+	}
+	memcpy(&iecho, (const u8_t *)p->payload + PBUF_IP_HLEN, sizeof(iecho));
+#else
+	// PBUF_IP_HLEN is allocation headroom. Read the wire IHL without moving the pbuf.
+	if (pbuf_copy_partial(p, &version_ihl, 1, 0) != 1 || (version_ihl >> 4) != 4) {
+		return 0;
+	}
+	ip_hlen = (version_ihl & 0x0f) * 4;
+	if (ip_hlen < 20 || p->tot_len < ip_hlen + sizeof(iecho) ||
+		pbuf_copy_partial(p, &iecho, sizeof(iecho), ip_hlen) != sizeof(iecho)) {
+		return 0;
+	}
+#endif
+
+	if (ICMPH_TYPE(&iecho) != ICMP_ER || ICMPH_CODE(&iecho) != 0 ||
+		iecho.id != PING_ID || iecho.seqno != lwip_htons(ping_seq_num)) {
+		return 0;
+	}
+
+	ms = sys_now() - ping_time;
+	ping_received++;
 	bReceivedLastOneSend = 1;
-
-	//addLogAdv(LOG_INFO,LOG_FEATURE_MAIN,"Ping recv: %ims (total lost %i, recv %i)", ms,ping_lost,ping_received);
-
-	//  addLogAdv(LOG_INFO,LOG_FEATURE_MAIN,"Ping recv: %ims", ms);
 	Main_OnPingCheckerReply(ms);
-      PING_RESULT(1);
-      pbuf_free(p);
-      return 1; /* eat the packet */
-    }
-		/* Unmatched packets remain unchanged for other raw callbacks. */
-  }
-
-  return 0; /* don't eat the packet */
+	PING_RESULT(1);
+	pbuf_free(p);
+	return 1;
 }
 
 int PingWatchDog_GetTotalLost() {
