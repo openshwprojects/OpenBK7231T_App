@@ -1127,6 +1127,9 @@ void Main_OnEverySecond()
 
 static int g_wifiLedToggleTime = 0;
 static int g_wifi_ledState = 0;
+#if ENABLE_LED_BLINK_IN_AP_MODE
+static bool g_bWasBlinkingPlainLeds = false;
+#endif
 unsigned int g_timeMs = 0;
 static uint32_t g_last_time = 0;
 int g_bWantPinDeepSleep;
@@ -1216,6 +1219,27 @@ void QuickTick(void* param)
 		}
 	}
 
+#if ENABLE_LED_BLINK_IN_AP_MODE
+	// Plain LED roles (IOR_LED/IOR_LED_n) are only driven when their channel changes. With this
+	// flag, fast blink them too while the open access point is up, in sync with the WifiLED role.
+	{
+		extern void RAW_SetPinValue(int index, int iVal);
+		bool bBlink = CFG_HasFlag(OBK_FLAG_LED_BLINK_IN_AP_MODE) && Main_IsOpenAccessPointMode();
+		if (bBlink || g_bWasBlinkingPlainLeds) {
+			int i;
+			for (i = 0; i < PLATFORM_GPIO_MAX; i++) {
+				int role = g_cfg.pins.roles[i];
+				if (role == IOR_LED || role == IOR_LED_n) {
+					// when the blink ends, go back to the channel value. Not CHANNEL_Set: it ignores
+					// an unchanged value, and FORCE would also republish MQTT and fire change handlers
+					bool bOn = bBlink ? g_wifi_ledState : (CHANNEL_Get(g_cfg.pins.channels[i]) > 0);
+					RAW_SetPinValue(i, role == IOR_LED ? bOn : !bOn);
+				}
+			}
+			g_bWasBlinkingPlainLeds = bBlink;
+		}
+	}
+#endif
 }
 
 #if ENABLE_DRIVER_XIAOMI_COMPACT4

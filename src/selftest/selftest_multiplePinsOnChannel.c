@@ -86,5 +86,59 @@ void Test_MultiplePinsOnChannel() {
 	SELFTEST_ASSERT_PIN_BOOLEAN(PIN_RELAY_n, false);
 }
 
+// count level changes on a pin over a number of frames
+static int Test_CountPinChanges(int pin, int frames) {
+	int i, changes = 0;
+	bool bPrev = SIM_GetSimulatedPinValue(pin);
+	for (i = 0; i < frames; i++) {
+		Sim_RunFrames(1, false);
+		if (SIM_GetSimulatedPinValue(pin) != bPrev) {
+			bPrev = !bPrev;
+			changes++;
+		}
+	}
+	return changes;
+}
+void Test_LEDBlinkInAPMode() {
+	int ch;
+
+	for (ch = 0; ch < 2; ch++) {
+		SIM_ClearOBK(0);
+		PIN_SetPinRoleForPinIndex(PIN_LED_n, IOR_LED_n);
+		PIN_SetPinChannelForPinIndex(PIN_LED_n, 1);
+		PIN_SetPinRoleForPinIndex(PIN_BUTTON, IOR_LED);
+		PIN_SetPinChannelForPinIndex(PIN_BUTTON, 1);
+		PIN_SetPinRoleForPinIndex(PIN_RELAY, IOR_Relay);
+		PIN_SetPinChannelForPinIndex(PIN_RELAY, 1);
+		CMD_ExecuteCommand(ch ? "setChannel 1 1" : "setChannel 1 0", 0);
+
+		// no SSID set, so the open AP comes up after 5 seconds
+		Sim_RunSeconds(10, false);
+		SELFTEST_ASSERT(Main_IsOpenAccessPointMode());
+
+		// flag is off by default, no blinking
+		SELFTEST_ASSERT(Test_CountPinChanges(PIN_LED_n, 1000) == 0);
+		SELFTEST_ASSERT(Test_CountPinChanges(PIN_BUTTON, 1000) == 0);
+
+		CFG_SetFlag(OBK_FLAG_LED_BLINK_IN_AP_MODE, true);
+		SELFTEST_ASSERT(Test_CountPinChanges(PIN_LED_n, 1000) > 5);
+		SELFTEST_ASSERT(Test_CountPinChanges(PIN_BUTTON, 1000) > 5);
+		// relay is left alone
+		SELFTEST_ASSERT(Test_CountPinChanges(PIN_RELAY, 1000) == 0);
+		SELFTEST_ASSERT_PIN_BOOLEAN(PIN_RELAY, ch);
+
+		// leave AP mode, LEDs go back to the channel value
+		Main_ConnectToWiFiNow();
+		SELFTEST_ASSERT(!Main_IsOpenAccessPointMode());
+		Sim_RunFrames(5, false);
+		SELFTEST_ASSERT_CHANNEL(1, ch);
+		SELFTEST_ASSERT_PIN_BOOLEAN(PIN_LED_n, !ch);
+		SELFTEST_ASSERT_PIN_BOOLEAN(PIN_BUTTON, ch);
+		SELFTEST_ASSERT(Test_CountPinChanges(PIN_LED_n, 1000) == 0);
+		SELFTEST_ASSERT(Test_CountPinChanges(PIN_BUTTON, 1000) == 0);
+	}
+	SIM_ClearOBK(0);
+}
+
 
 #endif

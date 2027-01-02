@@ -281,6 +281,7 @@ void Win_DoUnitTests()
 	Test_MapRanges();
 	Test_Demo_ExclusiveRelays();
 	Test_MultiplePinsOnChannel();
+	Test_LEDBlinkInAPMode();
 	Test_Flags();
 	Test_DHT();
 	Test_Tasmota();
